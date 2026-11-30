@@ -44,3 +44,9 @@ minimumReleaseAgeExclude:
   - '@pnpm/exe.win32-arm64@12.11.2'
   - '@pnpm/exe.win32-x64@12.11.2'
   - pnpm@12.11.2
+  - '@capacitor/android@9.0.0'
+  - '@capacitor/app@9.0.2'
+  - '@capacitor/browser@9.0.2'
+  - '@capacitor/cli@9.0.0'
+  - '@capacitor/core@9.0.0'
+  - '@capacitor/text-zoom@9.0.2'
