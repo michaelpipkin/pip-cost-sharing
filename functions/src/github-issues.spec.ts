@@ -34,28 +34,43 @@ async function rejection(promise: Promise<unknown>): Promise<GithubIssueError> {
   );
 }
 
+/** The character code after each @ in `text` (NaN for one at the end). */
+const followersOfAt = (text: string): number[] =>
+  [...text.matchAll(/@/g)].map((match) => text.charCodeAt(match.index + 1));
+
 describe('neutralizeMentions', () => {
-  it('puts a zero-width space after each @ that starts a name', () => {
+  it('puts a zero-width space after every @', () => {
     expect(neutralizeMentions('ping @octocat and @org/team')).toBe(
       'ping @\u200boctocat and @\u200borg/team'
     );
   });
 
-  it.each(['a @ b', 'trailing @', 'no mention here'])(
-    'leaves %j unchanged',
-    (text) => {
-      expect(neutralizeMentions(text)).toBe(text);
-    }
-  );
+  it('leaves text without an @ unchanged', () => {
+    expect(neutralizeMentions('no mention here')).toBe('no mention here');
+  });
 
   // Independent of how the separator is spelled in this file or the source:
   // if an editor strips the invisible character from both, this still fails.
-  it('leaves no @ directly followed by a letter or digit', () => {
-    const out = neutralizeMentions('ping @octocat, @org/team and @9lives');
+  it('follows every @ with the separator', () => {
+    const text = 'ping @octocat, @org/team, @9lives and me@example.com';
+    const out = neutralizeMentions(text);
 
-    expect(out).not.toMatch(/@[A-Za-z0-9]/);
-    expect(out).toHaveLength('ping @octocat, @org/team and @9lives'.length + 3);
+    expect(followersOfAt(out)).toEqual([0x200b, 0x200b, 0x200b, 0x200b]);
+    expect(out).toHaveLength(text.length + 4);
   });
+
+  // GitHub decodes character references before it looks for mentions, so a
+  // name whose first letter is spelled as one is still a mention: what
+  // follows an @ cannot say whether a name starts there.
+  it.each(['cc @&#111;ctocat', 'cc @&#x6f;ctocat', 'a @ b', 'trailing @'])(
+    'separates the @ in %j from what follows',
+    (text) => {
+      const out = neutralizeMentions(text);
+
+      expect(followersOfAt(out)).toEqual([0x200b]);
+      expect(out).toHaveLength(text.length + 1);
+    }
+  );
 
   // GitHub decodes character references before it looks for mentions, so an
   // @ spelled as one must be neutralized too.

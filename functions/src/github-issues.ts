@@ -44,10 +44,12 @@ export class GithubIssueError extends Error {
 /**
  * Issues are created as the repository owner, so an `@name` in a public
  * form's text would make the owner's account notify that GitHub user. A
- * zero-width space after each `@` that starts a name stops GitHub reading it
- * as a mention. GitHub decodes character references before it looks for
- * mentions, so an `@` spelled as one (`&#64;`, `&#x40;`, `&commat;`) is
- * turned into a plain `@` first.
+ * zero-width space after every `@` stops GitHub reading it as a mention.
+ * GitHub decodes character references before it looks for mentions, so an
+ * `@` spelled as one (`&#64;`, `&#x40;`, `&commat;`) is turned into a plain
+ * `@` first, and every `@` gets the space, not only one followed by a letter:
+ * `@&#111;ctocat` mentions octocat too. Each case was checked against
+ * GitHub's markdown renderer on 2026-12-09.
  *
  * This also separates an `@` that was never a mention (an email address, a
  * package name such as `@angular/core`), which reads the same on GitHub. The
@@ -56,7 +58,7 @@ export class GithubIssueError extends Error {
 export function neutralizeMentions(text: string): string {
   return text
     .replace(/&(?:#0*64|#[xX]0*40|commat);/g, '@')
-    .replace(/@(?=[A-Za-z0-9])/g, '@\u200b');
+    .replaceAll('@', '@\u200b');
 }
 
 export async function createGithubIssue(
