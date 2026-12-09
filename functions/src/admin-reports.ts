@@ -90,9 +90,11 @@ function toIsoDate(d: Date): string {
   ).padStart(2, '0')}`;
 }
 
-export function buildThirtyDaysAgoIso(): string {
-  return buildDaysAgoIso(30);
-}
+/**
+ * How far back "recent" reaches, for the Overview's Recent Activity section
+ * and the Active Groups report alike.
+ */
+export const ACTIVITY_WINDOW_DAYS = 30;
 
 function chunkArray<T>(items: T[], size: number): T[][] {
   const chunks: T[][] = [];
@@ -206,45 +208,106 @@ export function summarizeGroups(
   return { totalGroups, activeGroups, activeGroupRefs };
 }
 
-/**
- * For a single group, fire four count() aggregations concurrently —
- * no document downloads required.
- */
-export async function getGroupStats(
-  groupRef: DocumentReference,
-  thirtyDaysAgoIso: string
-): Promise<{
-  totalMembers: number;
+/** What the "actively used" test needs to know about one group. */
+export interface GroupUsage {
   activeMembers: number;
-  hasExpenses: boolean;
-  recentExpenses: number;
-}> {
-  const members = groupRef.collection('members');
+  expenseCount: number;
+  /** Date of the latest expense or payment ("YYYY-MM-DD"), or null when the group has neither. */
+  latestActivity: string | null;
+  /** An active member is one of the app's own admin/test accounts. */
+  hasExcludedUser: boolean;
+}
+
+/** Reads one group's usage: its active members, expense count and latest activity. */
+export async function getGroupUsage(groupRef: DocumentReference): Promise<GroupUsage> {
   const expenses = groupRef.collection('expenses');
-  const [totalMembersSnap, activeMembersSnap, expenseCountSnap, recentExpenseSnap] =
+  const [membersSnap, expenseCountSnap, latestExpenseSnap, latestHistorySnap] =
     await Promise.all([
-      members.count().get(),
-      members.where('active', '==', true).count().get(),
+      groupRef.collection('members').where('active', '==', true).get(),
       expenses.count().get(),
-      expenses.where('date', '>=', thirtyDaysAgoIso).count().get(),
+      expenses.orderBy('date', 'desc').limit(1).get(),
+      groupRef.collection('history').orderBy('date', 'desc').limit(1).get(),
     ]);
+
+  const hasExcludedUser = membersSnap.docs.some((m) =>
+    ADMIN_TEST_EMAILS_LOWER.has(
+      normalizeEmail((m.data()['email'] as string | undefined) ?? '')
+    )
+  );
+
+  // Both are "YYYY-MM-DD" strings, so the later date is the greater string.
+  const latestExpenseDate = latestExpenseSnap.docs[0]?.data()['date'] as
+    | string
+    | undefined;
+  const latestHistoryDate = latestHistorySnap.docs[0]?.data()['date'] as
+    | string
+    | undefined;
+  const latestActivity =
+    [latestExpenseDate, latestHistoryDate]
+      .filter((d): d is string => !!d)
+      .sort((a, b) => b.localeCompare(a))[0] ?? null;
+
   return {
-    totalMembers: totalMembersSnap.data().count,
-    activeMembers: activeMembersSnap.data().count,
-    hasExpenses: expenseCountSnap.data().count > 0,
-    recentExpenses: recentExpenseSnap.data().count,
+    activeMembers: membersSnap.size,
+    expenseCount: expenseCountSnap.data().count,
+    latestActivity,
+    hasExcludedUser,
   };
 }
 
-/** Aggregate per-group stats into the overall admin statistics totals. */
-export function aggregateGroupStats(
-  perGroupStats: Array<{
-    totalMembers: number;
-    activeMembers: number;
-    hasExpenses: boolean;
-    recentExpenses: number;
-  }>
-): {
+/**
+ * The one definition of an actively used group: none of the app's own test
+ * accounts, 2+ active members, an expense, and an expense or payment dated on
+ * or after the cutoff. The Overview's Recent Activity section and the Active
+ * Groups report both apply it (to active, non-archived groups the admin is
+ * not a member of), so their group counts always agree.
+ */
+export function isActivelyUsed(
+  usage: GroupUsage,
+  cutoffIso: string
+): usage is GroupUsage & { latestActivity: string } {
+  return (
+    !usage.hasExcludedUser &&
+    usage.activeMembers >= 2 &&
+    usage.expenseCount >= 1 &&
+    usage.latestActivity !== null &&
+    usage.latestActivity >= cutoffIso
+  );
+}
+
+export interface GroupStats {
+  totalMembers: number;
+  activeMembers: number;
+  hasExpenses: boolean;
+  /** Expenses dated on or after the cutoff. */
+  recentExpenses: number;
+  activelyUsed: boolean;
+}
+
+/** One group's figures for the Overview: its usage plus two count() aggregations. */
+export async function getGroupStats(
+  groupRef: DocumentReference,
+  cutoffIso: string
+): Promise<GroupStats> {
+  const [usage, totalMembersSnap, recentExpenseSnap] = await Promise.all([
+    getGroupUsage(groupRef),
+    groupRef.collection('members').count().get(),
+    groupRef.collection('expenses').where('date', '>=', cutoffIso).count().get(),
+  ]);
+  return {
+    totalMembers: totalMembersSnap.data().count,
+    activeMembers: usage.activeMembers,
+    hasExpenses: usage.expenseCount > 0,
+    recentExpenses: recentExpenseSnap.data().count,
+    activelyUsed: isActivelyUsed(usage, cutoffIso),
+  };
+}
+
+/**
+ * Aggregate per-group stats into the overall admin statistics totals. The two
+ * recent-activity figures cover actively used groups only.
+ */
+export function aggregateGroupStats(perGroupStats: GroupStats[]): {
   activeGroupsWithMultipleMembers: number;
   activeGroupsWithExpenses: number;
   totalMembers: number;
@@ -264,8 +327,10 @@ export function aggregateGroupStats(
     totalActiveMembers += g.activeMembers;
     if (g.activeMembers > 1) activeGroupsWithMultipleMembers++;
     if (g.hasExpenses) activeGroupsWithExpenses++;
-    if (g.recentExpenses > 0) groupsWithRecentActivity++;
-    expensesCreatedLast30Days += g.recentExpenses;
+    if (g.activelyUsed) {
+      groupsWithRecentActivity++;
+      expensesCreatedLast30Days += g.recentExpenses;
+    }
   }
 
   return {
@@ -282,7 +347,7 @@ export async function buildOverviewReport(
   db: Firestore,
   uid: string
 ): Promise<AdminReportResult> {
-  const thirtyDaysAgoIso = buildThirtyDaysAgoIso();
+  const cutoffIso = buildDaysAgoIso(ACTIVITY_WINDOW_DAYS);
 
   const adminUserRef = db.collection('users').doc(uid);
   const excludedGroupIds = await getAdminExcludedGroupIds(db, adminUserRef);
@@ -299,7 +364,7 @@ export async function buildOverviewReport(
   );
 
   const perGroupStats = await Promise.all(
-    activeGroupRefs.map((ref) => getGroupStats(ref, thirtyDaysAgoIso))
+    activeGroupRefs.map((ref) => getGroupStats(ref, cutoffIso))
   );
   const {
     activeGroupsWithMultipleMembers,
@@ -349,7 +414,7 @@ export async function buildOverviewReport(
         ],
       },
       {
-        title: 'Recent Activity (30 days)',
+        title: `Recent Activity (${ACTIVITY_WINDOW_DAYS} days)`,
         stats: [
           { label: 'Groups with Activity', value: groupsWithRecentActivity },
           { label: 'Expenses Created', value: expensesCreatedLast30Days },
@@ -365,67 +430,39 @@ export async function buildOverviewReport(
 // ---------------------------------------------------------------------------
 
 export async function buildActiveGroupsReport(
-  db: Firestore
+  db: Firestore,
+  uid: string
 ): Promise<AdminReportResult> {
-  const ACTIVITY_WINDOW_DAYS = 30;
-  const cutoffDate = buildDaysAgoIso(ACTIVITY_WINDOW_DAYS);
+  const cutoffIso = buildDaysAgoIso(ACTIVITY_WINDOW_DAYS);
 
-  const groupsSnap = await db.collection('groups').where('active', '==', true).get();
-
-  const results = await Promise.all(
-    groupsSnap.docs.map(async (groupDoc) => {
-      const groupData = groupDoc.data();
-      if (groupData['archived'] === true) return null;
-
-      const [membersSnap, expenseCountSnap, latestExpenseSnap, latestHistorySnap] =
-        await Promise.all([
-          groupDoc.ref.collection('members').where('active', '==', true).get(),
-          groupDoc.ref.collection('expenses').count().get(),
-          groupDoc.ref.collection('expenses').orderBy('date', 'desc').limit(1).get(),
-          groupDoc.ref.collection('history').orderBy('date', 'desc').limit(1).get(),
-        ]);
-
-      const activeMembers = membersSnap.docs;
-      const hasExcludedUser = activeMembers.some((m) =>
-        ADMIN_TEST_EMAILS_LOWER.has(
-          normalizeEmail((m.data()['email'] as string | undefined) ?? '')
-        )
-      );
-
-      const latestExpenseDate = latestExpenseSnap.docs[0]?.data()['date'] as
-        | string
-        | undefined;
-      const latestHistoryDate = latestHistorySnap.docs[0]?.data()['date'] as
-        | string
-        | undefined;
-      const activityDates = [latestExpenseDate, latestHistoryDate]
-        .filter((d): d is string => !!d)
-        .sort((a, b) => a.localeCompare(b));
-      const latestActivity =
-        activityDates.length > 0 ? activityDates[activityDates.length - 1]! : null;
-
-      return {
-        groupName: (groupData['name'] as string) ?? '(unnamed)',
-        groupId: groupDoc.id,
-        memberCount: activeMembers.length,
-        expenseCount: expenseCountSnap.data().count,
-        latestActivity,
-        hasExcludedUser,
-      };
-    })
+  // The same candidate groups as the Overview (active, not archived, and not
+  // one of the admin's own), judged by the same isActivelyUsed test.
+  const [excludedGroupIds, groupsSnapshot] = await Promise.all([
+    getAdminExcludedGroupIds(db, db.collection('users').doc(uid)),
+    db.collection('groups').select('active', 'archived', 'name').get(),
+  ]);
+  const { activeGroupRefs } = summarizeGroups(groupsSnapshot, excludedGroupIds);
+  const groupNames = new Map(
+    groupsSnapshot.docs.map((d) => [d.id, d.data()['name'] as string | undefined])
   );
 
-  const filtered = results
-    .filter((r): r is NonNullable<typeof r> => r !== null)
-    .filter(
-      (r) =>
-        !r.hasExcludedUser &&
-        r.memberCount >= 2 &&
-        r.expenseCount >= 1 &&
-        r.latestActivity !== null &&
-        r.latestActivity >= cutoffDate
-    )
-    .sort((a, b) => (b.latestActivity as string).localeCompare(a.latestActivity as string));
+  const usages = await Promise.all(activeGroupRefs.map((ref) => getGroupUsage(ref)));
+  const rows = activeGroupRefs
+    .flatMap((ref, i) => {
+      const usage = usages[i]!;
+      return isActivelyUsed(usage, cutoffIso)
+        ? [
+            {
+              groupName: groupNames.get(ref.id) ?? '(unnamed)',
+              groupId: ref.id,
+              memberCount: usage.activeMembers,
+              expenseCount: usage.expenseCount,
+              latestActivity: usage.latestActivity,
+            },
+          ]
+        : [];
+    })
+    .sort((a, b) => b.latestActivity.localeCompare(a.latestActivity));
 
   return {
     reportId: 'active-groups',
@@ -434,7 +471,7 @@ export async function buildActiveGroupsReport(
     summary: [
       {
         title: 'Active Groups',
-        stats: [{ label: 'Groups matching criteria', value: filtered.length }],
+        stats: [{ label: 'Groups matching criteria', value: rows.length }],
       },
     ],
     tables: [
@@ -447,13 +484,7 @@ export async function buildActiveGroupsReport(
           { key: 'expenseCount', label: 'Expenses', align: 'right' },
           { key: 'latestActivity', label: 'Latest Activity' },
         ],
-        rows: filtered.map((r) => ({
-          groupName: r.groupName,
-          groupId: r.groupId,
-          memberCount: r.memberCount,
-          expenseCount: r.expenseCount,
-          latestActivity: r.latestActivity,
-        })),
+        rows,
         emptyMessage: 'No groups match the activity criteria.',
       },
     ],
@@ -920,7 +951,7 @@ export const runAdminReport = onCall<{ reportId: AdminReportId }>(
         case 'overview':
           return await buildOverviewReport(db, uid);
         case 'active-groups':
-          return await buildActiveGroupsReport(db);
+          return await buildActiveGroupsReport(db, uid);
         case 'users':
           return await buildUsersReport(auth);
         case 'orphaned-members':
