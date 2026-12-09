@@ -715,9 +715,11 @@ export const AREAS = {
       ...GUIDED_TOUR,
     ],
     functions: [
-      'src/notify-new-issue.spec.ts',
+      'src/submit-issue.spec.ts',
       'src/github-issues.spec.ts',
-      'src/common.spec.ts',
+      ...CALL_ALLOWANCE_FUNCTIONS,
+      'src/email-formatting.spec.ts',
+      ...MAIL_QUEUE_FUNCTIONS,
     ],
     tag: '@help',
   },
