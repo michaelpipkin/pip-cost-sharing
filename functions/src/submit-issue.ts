@@ -59,9 +59,7 @@ export function parseIssueSubmission(data: unknown): IssueSubmission {
     throw invalid('title and body are required');
   }
   if (submission.title.length > ISSUE_TITLE_MAX_LENGTH) {
-    throw invalid(
-      `title must be at most ${ISSUE_TITLE_MAX_LENGTH} characters`
-    );
+    throw invalid(`title must be at most ${ISSUE_TITLE_MAX_LENGTH} characters`);
   }
   if (submission.body.length > ISSUE_BODY_MAX_LENGTH) {
     throw invalid(`body must be at most ${ISSUE_BODY_MAX_LENGTH} characters`);
@@ -143,14 +141,14 @@ export const submitIssue = onCall<unknown, Promise<CreatedIssue>>(
     const { title, body, email } = submission;
 
     const db = getFirestore();
-    const window = {
+    const allowance = {
       collection: ISSUE_SUBMIT_LIMITS,
       uid: ISSUE_SUBMIT_LIMIT_KEY,
       windowMs: ISSUE_SUBMIT_WINDOW_MS,
       nowMs: Date.now(),
     };
     await consumeAllowance(db, {
-      ...window,
+      ...allowance,
       limit: ISSUE_SUBMIT_DAILY_LIMIT,
       exhaustedMessage: ISSUE_SUBMIT_LIMIT_REACHED,
     });
@@ -176,8 +174,11 @@ export const submitIssue = onCall<unknown, Promise<CreatedIssue>>(
         'submitIssue: the GitHub issue was not created:',
         error instanceof Error ? error.message : 'Unknown error'
       );
-      await refundAllowance(db, window).catch((refundError: unknown) =>
-        console.error('submitIssue: refunding the submission failed:', refundError)
+      await refundAllowance(db, allowance).catch((refundError: unknown) =>
+        console.error(
+          'submitIssue: refunding the submission failed:',
+          refundError
+        )
       );
       throw new HttpsError('unavailable', ISSUE_SUBMIT_FAILED);
     }

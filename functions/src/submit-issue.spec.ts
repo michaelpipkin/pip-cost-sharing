@@ -99,9 +99,9 @@ describe('submitIssue: validation', () => {
   it('accepts a 200-character title with a 2000-character body', async () => {
     const title = uniqueId('max').padEnd(200, 'x');
 
-    await expect(
-      submit({ title, body: 'y'.repeat(2000) })
-    ).resolves.toEqual(CREATED);
+    await expect(submit({ title, body: 'y'.repeat(2000) })).resolves.toEqual(
+      CREATED
+    );
   });
 });
 
@@ -153,7 +153,11 @@ describe('submitIssue: filing the issue', () => {
       body: 'Steps to reproduce',
       email: ' reporter@x.test ',
     });
-    await submit({ title: withoutTitle, body: 'Steps to reproduce', email: '' });
+    await submit({
+      title: withoutTitle,
+      body: 'Steps to reproduce',
+      email: '',
+    });
 
     expect(github.fileIssue.mock.calls[0]?.[0]).toEqual({
       title: withTitle,
