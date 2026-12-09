@@ -11,7 +11,9 @@ import {
   isDuplicateMemberEmailRefusal,
   isGroupMailLimitRefusal,
   isInvalidLoginEmailRefusal,
+  isIssueLimitRefusal,
   isUnverifiedLoginRefusal,
+  ISSUE_SUBMIT_LIMIT_REACHED,
   OTHER_MEMBER_HAS_EMAIL,
 } from './callable-error.util';
 
@@ -191,6 +193,41 @@ describe('isGroupMailLimitRefusal', () => {
       )
     ).toBe(false);
     expect(isGroupMailLimitRefusal(undefined)).toBe(false);
+  });
+});
+
+describe('isIssueLimitRefusal', () => {
+  const refusal = (code: string, message: string) =>
+    Object.assign(new Error(message), { code });
+
+  it('matches the Help form’s daily-limit refusal', () => {
+    // Mirrors functions/src/submit-issue.ts ISSUE_SUBMIT_LIMIT_REACHED.
+    expect(ISSUE_SUBMIT_LIMIT_REACHED).toBe(
+      'Too many reports have been submitted today. Please try again tomorrow.'
+    );
+    expect(
+      isIssueLimitRefusal(
+        refusal(
+          'functions/resource-exhausted',
+          `${ISSUE_SUBMIT_LIMIT_REACHED} [429]`
+        )
+      )
+    ).toBe(true);
+  });
+
+  it('does not match another resource-exhausted refusal or another code', () => {
+    // What the platform answers when it throttles the function itself.
+    expect(
+      isIssueLimitRefusal(
+        refusal('functions/resource-exhausted', 'resource-exhausted [429]')
+      )
+    ).toBe(false);
+    expect(
+      isIssueLimitRefusal(
+        refusal('functions/unavailable', ISSUE_SUBMIT_LIMIT_REACHED)
+      )
+    ).toBe(false);
+    expect(isIssueLimitRefusal(undefined)).toBe(false);
   });
 });
 

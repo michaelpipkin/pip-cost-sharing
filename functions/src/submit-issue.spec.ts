@@ -84,6 +84,12 @@ describe('submitIssue: validation', () => {
       { title: 't', body: 'b', email: 'a@x.test, b@x.test' },
     ],
     ['an email that is not text', { title: 't', body: 'b', email: 7 }],
+    // 172 characters typed, 258 once each @ gains its separator: over
+    // GitHub's 256-character title limit, so GitHub would refuse it.
+    [
+      'a title too long for GitHub once its mentions are neutralized',
+      { title: '@a'.repeat(86), body: 'b' },
+    ],
   ])(
     'rejects %s as invalid-argument without filing or counting it',
     async (_label, data) => {
@@ -102,6 +108,15 @@ describe('submitIssue: validation', () => {
     await expect(submit({ title, body: 'y'.repeat(2000) })).resolves.toEqual(
       CREATED
     );
+  });
+
+  it("accepts a title that is exactly at GitHub's limit once neutralized", async () => {
+    // 85 mentions: 170 characters typed, 255 sent; one more makes 256.
+    const title = `${'@a'.repeat(85)}x`;
+
+    await expect(submit({ title, body: 'Body' })).resolves.toEqual(CREATED);
+
+    expect(github.fileIssue.mock.calls[0]?.[0].title).toHaveLength(256);
   });
 });
 
@@ -187,8 +202,8 @@ describe('submitIssue: filing the issue', () => {
     await submit({ title, body: 'cc @org/team' });
 
     expect(github.fileIssue.mock.calls[0]?.[0]).toEqual({
-      title: `@​octocat ${id}`,
-      body: 'cc @​org/team',
+      title: `@\u200boctocat ${id}`,
+      body: 'cc @\u200borg/team',
     });
     const [mail] = await mailWithSubject(subjectFor(title));
     expect(mail?.['message'].text).toContain(`Title: ${title}`);
@@ -292,6 +307,61 @@ describe('submitIssue: failures', () => {
     expect((await limitRef.get()).get('count')).toBe(0);
     expect(await mailWithSubject(subjectFor(title))).toHaveLength(0);
     expect(logged).toHaveBeenCalled();
+  });
+
+  // A failure the report cannot cause (no answer, the token or repository is
+  // wrong, GitHub is limiting or down) is given back.
+  it.each([0, 401, 403, 404, 429, 500, 503])(
+    'gives the submission back when GitHub fails with status %i',
+    async (status) => {
+      github.fileIssue.mockRejectedValueOnce(
+        new GithubIssueError(status, `HTTP ${status}`)
+      );
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(
+        submit({ title: uniqueId('given-back'), body: 'Body' })
+      ).rejects.toMatchObject({ code: 'unavailable' });
+
+      expect((await limitRef.get()).get('count')).toBe(0);
+    }
+  );
+
+  // A report GitHub itself refuses (400, 422), or one it may have created
+  // without a usable answer (a 2xx), stays counted: otherwise a caller could
+  // repeat it without limit, each time sending a request with the owner's
+  // token.
+  it.each([400, 410, 422, 201])(
+    'keeps the submission counted when GitHub answers the report with status %i',
+    async (status) => {
+      const title = uniqueId('kept');
+      github.fileIssue.mockRejectedValueOnce(
+        new GithubIssueError(status, `HTTP ${status}`)
+      );
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(submit({ title, body: 'Body' })).rejects.toMatchObject({
+        code: 'unavailable',
+        message: ISSUE_SUBMIT_FAILED,
+      });
+
+      expect((await limitRef.get()).get('count')).toBe(1);
+      expect(await mailWithSubject(subjectFor(title))).toHaveLength(0);
+    }
+  );
+
+  it('gives the submission back when the token cannot be read', async () => {
+    github.fileIssue.mockRejectedValueOnce(new Error('secret manager down'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(
+      submit({ title: uniqueId('no-token'), body: 'Body' })
+    ).rejects.toMatchObject({
+      code: 'unavailable',
+      message: ISSUE_SUBMIT_FAILED,
+    });
+
+    expect((await limitRef.get()).get('count')).toBe(0);
   });
 
   it('still returns the issue when queueing the admin mail fails', async () => {

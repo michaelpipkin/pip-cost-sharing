@@ -296,8 +296,9 @@ describe('HelpComponent', () => {
     it("should show the server's message when the daily limit is reached", async () => {
       const limitReached =
         'Too many reports have been submitted today. Please try again tomorrow.';
+      // The Functions SDK appends the HTTP status to a server refusal.
       mockHelpService.submitIssue.mockRejectedValue(
-        Object.assign(new Error(limitReached), {
+        Object.assign(new Error(`${limitReached} [429]`), {
           code: 'functions/resource-exhausted',
         })
       );
@@ -305,6 +306,19 @@ describe('HelpComponent', () => {
       expect(mockSnackBar.openFromComponent).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ data: { message: limitReached } })
+      );
+    });
+
+    it('should show the generic error for any other resource-exhausted failure', async () => {
+      mockHelpService.submitIssue.mockRejectedValue(
+        Object.assign(new Error('resource-exhausted [429]'), {
+          code: 'functions/resource-exhausted',
+        })
+      );
+      await component.onSubmit();
+      expect(mockSnackBar.openFromComponent).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ data: { message: 'Error creating issue' } })
       );
     });
 

@@ -7,7 +7,6 @@ import {
 } from '@angular/core';
 import { form, FormField, maxLength, required } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
-import { MatDialogModule } from '@angular/material/dialog';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -21,7 +20,10 @@ import {
 } from '@services/help-content.service';
 import { HelpService } from '@services/help.service';
 import { DefaultButtonDirective } from '@directives/default-button.directive';
-import { callableError } from '@utils/callable-error.util';
+import {
+  ISSUE_SUBMIT_LIMIT_REACHED,
+  isIssueLimitRefusal,
+} from '@utils/callable-error.util';
 import { singleEmail } from '@utils/email-validation';
 
 interface IssueForm {
@@ -38,7 +40,6 @@ interface IssueForm {
     DefaultButtonDirective,
     FormField,
     MatExpansionModule,
-    MatDialogModule,
     MatFormFieldModule,
     MatButtonModule,
     MatInputModule,
@@ -95,13 +96,11 @@ export class HelpComponent {
     } catch (error) {
       // The daily limit's message says when to try again; any other failure
       // gets the generic message.
-      const { code, message } = callableError(error);
       this.snackbar.openFromComponent(CustomSnackbarComponent, {
         data: {
-          message:
-            code === 'functions/resource-exhausted'
-              ? message
-              : 'Error creating issue',
+          message: isIssueLimitRefusal(error)
+            ? ISSUE_SUBMIT_LIMIT_REACHED
+            : 'Error creating issue',
         },
       });
       this.analytics.logEvent('issue_create_failed', {

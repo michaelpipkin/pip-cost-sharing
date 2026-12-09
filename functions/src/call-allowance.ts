@@ -7,11 +7,12 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { deleteDocsIfUnchanged } from './common';
 
 // ---------------------------------------------------------------------------
-// A per-uid call allowance over a window that starts at a uid's first call:
+// A call allowance over a window that starts at a key's first call:
 // `{collection}/{uid}` holds { windowStart: Timestamp, count }. Server-only
-// (rules deny all). Used by requestMemberEmailChange (member-email.ts) and
-// getMemberPaymentMethods (payment-methods.ts); the nightly cleanup deletes
-// ended windows.
+// (rules deny all). Used per uid by requestMemberEmailChange
+// (member-email.ts) and getMemberPaymentMethods (payment-methods.ts), whose
+// ended windows the nightly cleanup deletes, and with one fixed key for all
+// callers by submitIssue (submit-issue.ts), whose single doc is reused.
 //
 // `nowMs` is a parameter, not read here, so a caller can charge and refund
 // against the same instant.

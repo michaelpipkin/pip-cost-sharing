@@ -37,7 +37,7 @@ async function rejection(promise: Promise<unknown>): Promise<GithubIssueError> {
 describe('neutralizeMentions', () => {
   it('puts a zero-width space after each @ that starts a name', () => {
     expect(neutralizeMentions('ping @octocat and @org/team')).toBe(
-      'ping @​octocat and @​org/team'
+      'ping @\u200boctocat and @\u200borg/team'
     );
   });
 
@@ -47,6 +47,33 @@ describe('neutralizeMentions', () => {
       expect(neutralizeMentions(text)).toBe(text);
     }
   );
+
+  // Independent of how the separator is spelled in this file or the source:
+  // if an editor strips the invisible character from both, this still fails.
+  it('leaves no @ directly followed by a letter or digit', () => {
+    const out = neutralizeMentions('ping @octocat, @org/team and @9lives');
+
+    expect(out).not.toMatch(/@[A-Za-z0-9]/);
+    expect(out).toHaveLength('ping @octocat, @org/team and @9lives'.length + 3);
+  });
+
+  // GitHub decodes character references before it looks for mentions, so an
+  // @ spelled as one must be neutralized too.
+  it.each(['&#64;', '&#064;', '&#x40;', '&#X0040;', '&commat;'])(
+    'treats %s as an @',
+    (reference) => {
+      const out = neutralizeMentions(`cc ${reference}octocat`);
+
+      expect(out).toBe(neutralizeMentions('cc @octocat'));
+      expect(out).not.toContain('&');
+    }
+  );
+
+  it('leaves other character references alone', () => {
+    expect(neutralizeMentions('Tom &amp; Jerry &#65; &#x41;')).toBe(
+      'Tom &amp; Jerry &#65; &#x41;'
+    );
+  });
 });
 
 describe('createGithubIssue', () => {

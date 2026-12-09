@@ -12,6 +12,8 @@ export const GITHUB_ISSUES_API_URL =
 export const GITHUB_ISSUES_HTML_URL =
   'https://github.com/michaelpipkin/pip-cost-sharing/issues';
 export const ISSUE_ASSIGNEE = 'michaelpipkin';
+/** GitHub's limit on an issue title, in characters. */
+export const GITHUB_TITLE_MAX_LENGTH = 256;
 export const GITHUB_REQUEST_TIMEOUT_MS = 10_000;
 
 export interface IssueInput {
@@ -43,10 +45,18 @@ export class GithubIssueError extends Error {
  * Issues are created as the repository owner, so an `@name` in a public
  * form's text would make the owner's account notify that GitHub user. A
  * zero-width space after each `@` that starts a name stops GitHub reading it
- * as a mention.
+ * as a mention. GitHub decodes character references before it looks for
+ * mentions, so an `@` spelled as one (`&#64;`, `&#x40;`, `&commat;`) is
+ * turned into a plain `@` first.
+ *
+ * This also separates an `@` that was never a mention (an email address, a
+ * package name such as `@angular/core`), which reads the same on GitHub. The
+ * admin's notification mail carries the text as typed.
  */
 export function neutralizeMentions(text: string): string {
-  return text.replace(/@(?=[A-Za-z0-9])/g, '@​');
+  return text
+    .replace(/&(?:#0*64|#[xX]0*40|commat);/g, '@')
+    .replace(/@(?=[A-Za-z0-9])/g, '@\u200b');
 }
 
 export async function createGithubIssue(
