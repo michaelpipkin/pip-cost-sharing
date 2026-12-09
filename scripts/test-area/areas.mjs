@@ -714,7 +714,11 @@ export const AREAS = {
       `${SERVICES}/help-content.service.spec.ts`,
       ...GUIDED_TOUR,
     ],
-    functions: ['src/notify-new-issue.spec.ts'],
+    functions: [
+      'src/notify-new-issue.spec.ts',
+      'src/github-issues.spec.ts',
+      'src/common.spec.ts',
+    ],
     tag: '@help',
   },
 
