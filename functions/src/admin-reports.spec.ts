@@ -12,25 +12,31 @@ import { describe, expect, it } from 'vitest';
 // mirrors the same pattern in link-invited-members.spec.ts etc.
 import './index';
 import {
+  ACTIVITY_WINDOW_DAYS,
   aggregateGroupStats,
   backfillOrphanedRegistrationsInternal,
   buildActiveGroupsReport,
   buildDaysAgoIso,
   buildOrphanedMembersReport,
-  buildThirtyDaysAgoIso,
   getAdminExcludedGroupIds,
   getGroupStats,
+  getGroupUsage,
+  isActivelyUsed,
   repairOrphanedMembersInternal,
   summarizeGroups,
+  type GroupUsage,
 } from './admin-reports';
+import { ADMIN_TEST_EMAILS_LOWER } from './common';
 import { makeGroup, makeMember, uniqueId } from './test-fixtures';
 import { upsertVerifiedEmail } from './verified-emails';
 
 const db = getFirestore();
 
-describe('buildThirtyDaysAgoIso', () => {
-  it('returns a YYYY-MM-DD string exactly 30 days before today', () => {
-    const iso = buildThirtyDaysAgoIso();
+const TEST_ACCOUNT_EMAIL = [...ADMIN_TEST_EMAILS_LOWER][0]!;
+
+describe('buildDaysAgoIso', () => {
+  it('returns a YYYY-MM-DD string exactly that many days before today', () => {
+    const iso = buildDaysAgoIso(30);
     expect(iso).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
     const expected = new Date();
@@ -39,12 +45,6 @@ describe('buildThirtyDaysAgoIso', () => {
       expected.getMonth() + 1
     ).padStart(2, '0')}-${String(expected.getDate()).padStart(2, '0')}`;
     expect(iso).toBe(expectedIso);
-  });
-});
-
-describe('buildDaysAgoIso', () => {
-  it('matches buildThirtyDaysAgoIso for 30 days', () => {
-    expect(buildDaysAgoIso(30)).toBe(buildThirtyDaysAgoIso());
   });
 
   it('returns today for 0 days', () => {
@@ -112,44 +112,128 @@ describe('summarizeGroups', () => {
   });
 });
 
+describe('isActivelyUsed', () => {
+  const cutoff = '2026-03-01';
+  const used: GroupUsage = {
+    activeMembers: 2,
+    expenseCount: 1,
+    latestActivity: cutoff,
+    hasExcludedUser: false,
+  };
+
+  it('accepts 2 active members, an expense and activity on the cutoff date', () => {
+    expect(isActivelyUsed(used, cutoff)).toBe(true);
+  });
+
+  it.each<[string, Partial<GroupUsage>]>([
+    ['a single active member', { activeMembers: 1 }],
+    ['no expenses', { expenseCount: 0 }],
+    ['activity the day before the cutoff', { latestActivity: '2026-02-28' }],
+    ['no activity at all', { latestActivity: null }],
+    ["one of the app's own test accounts", { hasExcludedUser: true }],
+  ])('rejects a group with %s', (_label, change) => {
+    expect(isActivelyUsed({ ...used, ...change }, cutoff)).toBe(false);
+  });
+});
+
+describe('getGroupUsage', () => {
+  it('counts active members and expenses and reports the latest expense date', async () => {
+    const group = await makeGroup();
+    await makeMember(group);
+    await makeMember(group);
+    await makeMember(group, { active: false });
+    await group.collection('expenses').doc().set({ date: '2020-01-01' });
+    await group.collection('expenses').doc().set({ date: '2020-03-15' });
+
+    expect(await getGroupUsage(group)).toEqual({
+      activeMembers: 2,
+      expenseCount: 2,
+      latestActivity: '2020-03-15',
+      hasExcludedUser: false,
+    });
+  });
+
+  it('takes a payment as the latest activity when it is newer than every expense', async () => {
+    const group = await makeGroup();
+    await group.collection('expenses').doc().set({ date: '2020-01-01' });
+    await group.collection('history').doc().set({ date: '2020-02-01' });
+    await group.collection('history').doc().set({ date: '2020-06-30' });
+
+    expect((await getGroupUsage(group)).latestActivity).toBe('2020-06-30');
+  });
+
+  it('reports no activity for a group with no expenses or payments', async () => {
+    const group = await makeGroup();
+
+    expect(await getGroupUsage(group)).toEqual({
+      activeMembers: 0,
+      expenseCount: 0,
+      latestActivity: null,
+      hasExcludedUser: false,
+    });
+  });
+
+  it("flags an active member with one of the app's own test addresses, whatever its case", async () => {
+    const group = await makeGroup();
+    await makeMember(group, { email: ` ${TEST_ACCOUNT_EMAIL.toUpperCase()} ` });
+
+    expect((await getGroupUsage(group)).hasExcludedUser).toBe(true);
+  });
+
+  it('ignores a test address on a member who is no longer active', async () => {
+    const group = await makeGroup();
+    await makeMember(group, { email: TEST_ACCOUNT_EMAIL, active: false });
+
+    expect((await getGroupUsage(group)).hasExcludedUser).toBe(false);
+  });
+});
+
 describe('getGroupStats', () => {
   it('aggregates member and expense counts for a single group', async () => {
     const groupRef = db.collection('groups').doc();
     await groupRef.collection('members').doc().set({ active: true });
     await groupRef.collection('members').doc().set({ active: false });
     await groupRef.collection('expenses').doc().set({ date: '2020-01-01' });
+    await groupRef.collection('expenses').doc().set({ date: buildDaysAgoIso(1) });
 
-    const recentDate = new Date();
-    recentDate.setDate(recentDate.getDate() - 1);
-    const recentIso = recentDate.toISOString().slice(0, 10);
-    await groupRef.collection('expenses').doc().set({ date: recentIso });
-
-    const thirtyDaysAgoIso = buildThirtyDaysAgoIso();
-    const stats = await getGroupStats(groupRef, thirtyDaysAgoIso);
+    const stats = await getGroupStats(groupRef, buildDaysAgoIso(ACTIVITY_WINDOW_DAYS));
 
     expect(stats.totalMembers).toBe(2);
     expect(stats.activeMembers).toBe(1);
     expect(stats.hasExpenses).toBe(true);
     expect(stats.recentExpenses).toBe(1);
+    // A recent expense, but only one active member.
+    expect(stats.activelyUsed).toBe(false);
+  });
+
+  it('marks a group with 2 active members and a recent expense as actively used', async () => {
+    const group = await makeGroup();
+    await makeMember(group);
+    await makeMember(group);
+    await group.collection('expenses').doc().set({ date: buildDaysAgoIso(1) });
+
+    const stats = await getGroupStats(group, buildDaysAgoIso(ACTIVITY_WINDOW_DAYS));
+
+    expect(stats.activelyUsed).toBe(true);
   });
 
   it('reports hasExpenses false and zero counts for an empty group', async () => {
     const groupRef = db.collection('groups').doc();
-    const thirtyDaysAgoIso = buildThirtyDaysAgoIso();
-    const stats = await getGroupStats(groupRef, thirtyDaysAgoIso);
+    const stats = await getGroupStats(groupRef, buildDaysAgoIso(ACTIVITY_WINDOW_DAYS));
 
     expect(stats.totalMembers).toBe(0);
     expect(stats.hasExpenses).toBe(false);
     expect(stats.recentExpenses).toBe(0);
+    expect(stats.activelyUsed).toBe(false);
   });
 });
 
 describe('aggregateGroupStats', () => {
-  it('sums totals and tallies groups with multiple members / expenses / recent activity', () => {
+  it('sums totals and tallies groups with multiple members / expenses', () => {
     const result = aggregateGroupStats([
-      { totalMembers: 3, activeMembers: 2, hasExpenses: true, recentExpenses: 1 },
-      { totalMembers: 1, activeMembers: 1, hasExpenses: false, recentExpenses: 0 },
-      { totalMembers: 5, activeMembers: 3, hasExpenses: true, recentExpenses: 2 },
+      { totalMembers: 3, activeMembers: 2, hasExpenses: true, recentExpenses: 1, activelyUsed: true },
+      { totalMembers: 1, activeMembers: 1, hasExpenses: false, recentExpenses: 0, activelyUsed: false },
+      { totalMembers: 5, activeMembers: 3, hasExpenses: true, recentExpenses: 2, activelyUsed: true },
     ]);
 
     expect(result.totalMembers).toBe(9);
@@ -159,9 +243,71 @@ describe('aggregateGroupStats', () => {
     expect(result.groupsWithRecentActivity).toBe(2);
     expect(result.expensesCreatedLast30Days).toBe(3);
   });
+
+  it('keeps a group that is not actively used out of both recent-activity figures', () => {
+    const result = aggregateGroupStats([
+      { totalMembers: 2, activeMembers: 2, hasExpenses: true, recentExpenses: 1, activelyUsed: true },
+      // Recent expenses, but a single member: not an actively used group.
+      { totalMembers: 1, activeMembers: 1, hasExpenses: true, recentExpenses: 11, activelyUsed: false },
+      // Actively used through a recent payment, with no recent expense.
+      { totalMembers: 2, activeMembers: 2, hasExpenses: true, recentExpenses: 0, activelyUsed: true },
+    ]);
+
+    expect(result.groupsWithRecentActivity).toBe(2);
+    expect(result.expensesCreatedLast30Days).toBe(1);
+    // The other totals still count every group.
+    expect(result.totalMembers).toBe(5);
+    expect(result.activeGroupsWithExpenses).toBe(3);
+  });
 });
 
 describe('buildActiveGroupsReport', () => {
+  const adminUid = uniqueId('admin');
+
+  it("leaves out a group the admin is an active member of, whatever email its member row has", async () => {
+    const today = buildDaysAgoIso(0);
+    const adminGroup = await makeGroup({ active: true, archived: false });
+    await makeMember(adminGroup, {
+      email: 'someone-else@example.com',
+      userRef: db.collection('users').doc(adminUid),
+    });
+    await makeMember(adminGroup, { email: 'h@example.com' });
+    await adminGroup.collection('expenses').doc().set({ date: today });
+
+    const result = await buildActiveGroupsReport(db, adminUid);
+
+    expect(result.tables[0]!.rows.map((r) => r['groupId'])).not.toContain(adminGroup.id);
+  });
+
+  it("leaves out a group with one of the app's own test accounts", async () => {
+    const today = buildDaysAgoIso(0);
+    const testGroup = await makeGroup({ active: true, archived: false });
+    await makeMember(testGroup, { email: TEST_ACCOUNT_EMAIL });
+    await makeMember(testGroup, { email: 'i@example.com' });
+    await testGroup.collection('expenses').doc().set({ date: today });
+
+    const result = await buildActiveGroupsReport(db, adminUid);
+
+    expect(result.tables[0]!.rows.map((r) => r['groupId'])).not.toContain(testGroup.id);
+  });
+
+  it('lists a group whose only recent activity is a payment, with that date', async () => {
+    const today = buildDaysAgoIso(0);
+    const paidGroup = await makeGroup({ active: true, archived: false });
+    await makeMember(paidGroup, { email: 'j@example.com' });
+    await makeMember(paidGroup, { email: 'k@example.com' });
+    await paidGroup.collection('expenses').doc().set({ date: buildDaysAgoIso(90) });
+    await paidGroup.collection('history').doc().set({ date: today });
+
+    const result = await buildActiveGroupsReport(db, adminUid);
+
+    expect(result.tables[0]!.rows.find((r) => r['groupId'] === paidGroup.id)).toMatchObject({
+      memberCount: 2,
+      expenseCount: 1,
+      latestActivity: today,
+    });
+  });
+
   it('excludes archived groups, groups under 2 members, and groups with no recent activity', async () => {
     const today = buildDaysAgoIso(0);
     const stale = buildDaysAgoIso(90);
@@ -193,7 +339,7 @@ describe('buildActiveGroupsReport', () => {
     await staleGroup.collection('members').doc().set({ active: true, email: 'g@example.com' });
     await staleGroup.collection('expenses').doc().set({ date: stale });
 
-    const result = await buildActiveGroupsReport(db);
+    const result = await buildActiveGroupsReport(db, adminUid);
     const groupIds = result.tables[0]!.rows.map((r) => r['groupId']);
 
     expect(groupIds).toContain(qualifying.id);
