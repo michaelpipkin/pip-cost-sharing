@@ -113,7 +113,6 @@ jobs:
             recaptchaSiteKey: 'ci-placeholder',
           };
           EOF
-          cp src/app/github.config.example.ts src/app/github.config.ts
 
       - name: Build the app
         if: steps.mode.outputs.apply == 'true'

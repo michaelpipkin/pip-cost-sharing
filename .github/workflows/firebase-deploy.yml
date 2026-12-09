@@ -69,7 +69,6 @@ jobs:
       - name: Checkout Repo
         uses: actions/checkout@v6
         with:
-          token: ${{ secrets.PERSONAL_ACCESS_TOKEN }}
           fetch-depth: 0
 
       - name: Setup Node.js
@@ -132,15 +131,6 @@ jobs:
           };
           EOF
       
-      - name: Create Github config file
-        if: steps.check-skip.outputs.skip_deploy != 'true'
-        run: |
-          cat << EOF > src/app/github.config.ts
-          export const githubConfig = {
-            personalAccessToken: '${{ secrets.PERSONAL_ACCESS_TOKEN }}',
-          };
-          EOF
-
       - name: Build Angular App
         if: steps.check-skip.outputs.skip_deploy != 'true'
         run: pnpm build:ci
