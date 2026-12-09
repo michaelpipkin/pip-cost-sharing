@@ -63,7 +63,6 @@ seed-data_backup
 # Files with sensitive information
 functions/src/.env
 functions/.env
-src/app/github.config.ts
 src/app/firebase.config.ts
 bash.exe.stackdump
 nul

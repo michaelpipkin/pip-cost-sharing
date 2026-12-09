@@ -12,8 +12,7 @@ each template for where the values come from):
 | Template | Copy to | Required for |
 |---|---|---|
 | `src/app/firebase.config.example.ts` | `src/app/firebase.config.ts` | Building the app at all - `app.config.ts` imports from it unconditionally |
-| `src/app/github.config.example.ts` | `src/app/github.config.ts` | The Help feature's "report an issue" flow |
-| `functions/.env.example` | `functions/.env` | Sending email locally via the Functions emulator |
+| `functions/.env.example` | `functions/.env` | Sending email locally via the Functions emulator (and, optionally, filing real GitHub issues from the Help page there) |
 | `.env.example` | `.env` | Running `pnpm deps:dry-run` / `pnpm deps:fix` (dependabot-agent) locally |
 
 ## Development server

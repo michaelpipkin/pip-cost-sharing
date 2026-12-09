@@ -23,8 +23,9 @@ import { deleteDocsIfUnchanged } from './common';
 //  - trigger-sent mail (history -> mail queue: handleMemberPaymentEmail,
 //    handleSettleEmail, and the mail queue sender itself): a trigger has no
 //    caller to charge, and its mail follows a write the rules already gate;
-//  - notifyNewIssue: its recipient is the hard-coded admin address, so it
-//    can't be aimed at anyone else;
+//  - submitIssue (submit-issue.ts): its recipient is the hard-coded admin
+//    address, so it can't be aimed at anyone else, and its own global daily
+//    limit caps how many it sends;
 //  - requestMemberEmailChange (member-email.ts), which has its own per-uid
 //    and per-recipient limits.
 //

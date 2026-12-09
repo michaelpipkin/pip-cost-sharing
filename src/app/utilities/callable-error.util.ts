@@ -99,6 +99,23 @@ export function isGroupMailLimitRefusal(error: unknown): boolean {
 }
 
 /**
+ * submitIssue's refusal once the Help form's daily limit is reached
+ * (functions/src/submit-issue.ts ISSUE_SUBMIT_LIMIT_REACHED), shown as is.
+ * The limit is one count for all visitors, so it is not the caller's doing.
+ */
+export const ISSUE_SUBMIT_LIMIT_REACHED =
+  'Too many reports have been submitted today. Please try again tomorrow.';
+
+/** Whether `error` is that refusal (resource-exhausted, ISSUE_SUBMIT_LIMIT_REACHED). */
+export function isIssueLimitRefusal(error: unknown): boolean {
+  const { code, message } = callableError(error);
+  return (
+    code === 'functions/resource-exhausted' &&
+    message === ISSUE_SUBMIT_LIMIT_REACHED
+  );
+}
+
+/**
  * requestMemberEmailChange's refusal of an address that got a confirmation
  * mail within the hour, from any account (functions/src/member-email.ts
  * CONFIRMATION_RECENTLY_SENT), shown as is.

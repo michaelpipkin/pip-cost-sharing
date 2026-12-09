@@ -163,13 +163,14 @@ const INVITE_LINKING_FUNCTIONS = [
 // change, the auth confirm-group-email page confirms it, and Account >
 // Profile's Sync and the group email update dialog call updateMemberEmails.
 const MEMBER_EMAIL_FUNCTIONS = ['src/member-email.spec.ts'];
-// The windowed per-uid call allowance behind requestMemberEmailChange and
-// getMemberPaymentMethods (functions/src/call-allowance.ts).
+// The windowed call allowance behind requestMemberEmailChange,
+// getMemberPaymentMethods and the Help form's submitIssue
+// (functions/src/call-allowance.ts).
 const CALL_ALLOWANCE_FUNCTIONS = ['src/call-allowance.spec.ts'];
 // Reads a callable's code and server message (edit-member, the confirm
-// page, Profile's Sync, the group email update dialog, member.service, and
-// the daily group-mail limit on Summary, History detail and Members'
-// invite): with every area whose code imports it.
+// page, Profile's Sync, the group email update dialog, member.service, the
+// daily group-mail limit on Summary, History detail and Members' invite,
+// and the Help form's daily limit): with every area whose code imports it.
 const CALLABLE_ERROR = [`${UTILITIES}/callable-error.util.spec.ts`];
 // The safe sign-in returnUrl (B20): the auth guards put the attempted page on
 // the login URL, and the group service returns the user there after sign-in.
@@ -712,9 +713,17 @@ export const AREAS = {
       ...EMAIL_VALIDATION,
       `${SERVICES}/help.service.spec.ts`,
       `${SERVICES}/help-content.service.spec.ts`,
+      // The Help form reads submitIssue's daily-limit refusal.
+      ...CALLABLE_ERROR,
       ...GUIDED_TOUR,
     ],
-    functions: ['src/notify-new-issue.spec.ts'],
+    functions: [
+      'src/submit-issue.spec.ts',
+      'src/github-issues.spec.ts',
+      ...CALL_ALLOWANCE_FUNCTIONS,
+      'src/email-formatting.spec.ts',
+      ...MAIL_QUEUE_FUNCTIONS,
+    ],
     tag: '@help',
   },
 
