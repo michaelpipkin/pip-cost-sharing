@@ -37,7 +37,7 @@
   <li>No GitHub token in any client file, client config or build step. After Task 4, <code>github_pat</code>, <code>personalAccessToken</code> and <code>api.github.com</code> appear nowhere under <code>src/</code> or in a fresh <code>dist/browser</code>.</li>
   <li>No spec and no test-emulator run may call the real GitHub API. Every spec passes a fake <code>fetchFn</code> or mocks <code>fileIssue</code>. Never stub <code>GCLOUD_PROJECT</code> in a spec; the project id is passed as a parameter.</li>
   <li>The token, and GitHub's response body, never appear in an error message or a log line.</li>
-  <li>Exact values: callable <code>submitIssue</code>; secret <code>projects/175229019851/secrets/github-issues-token/versions/latest</code>; emulator variable <code>GITHUB_ISSUES_TOKEN</code>; title at most 200 characters; body at most 2000; 20 submissions per 24 hours; counter document <code>issueSubmitLimits/global</code>; admin recipient <code>admin@pipsplit.com</code>; GitHub request timeout 10 s.</li>
+  <li>Exact values: callable <code>submitIssue</code>; secret <code>projects/175229019851/secrets/GH_ISSUES_TOKEN/versions/latest</code>; emulator variable <code>GH_ISSUES_TOKEN</code>; title at most 200 characters; body at most 2000; 20 submissions per 24 hours; counter document <code>issueSubmitLimits/global</code>; admin recipient <code>admin@pipsplit.com</code>; GitHub request timeout 10 s.</li>
   <li>No sign-in check and no App Check enforcement on <code>submitIssue</code> (the Help page is public).</li>
   <li><code>notifyNewIssue</code> is deleted outright. No old-client or stale-tab handling, in code, comments or tests.</li>
   <li>Project conventions (CLAUDE.md): signals and <code>@if</code>/<code>@for</code>, no RxJS, no lifecycle hooks, class-level <code>inject()</code> is <code>protected readonly</code>; pnpm only; never run <code>pnpm install</code>; tests only on the isolated test emulators; no git worktrees and no <code>node_modules</code> links.</li>
@@ -114,14 +114,14 @@ export const getGithubIssuesToken: () =&gt; Promise&lt;string | undefined&gt;;</
     </ul>
     In <code>common.spec.ts</code>, add <code>describe('getGithubIssuesToken')</code> beside <code>getSmtpPassword</code>'s, using the same Secret Manager mock:
     <ul>
-      <li>emulator (<code>FUNCTIONS_EMULATOR</code> stubbed <code>'true'</code>, <code>GITHUB_ISSUES_TOKEN</code> stubbed <code>'emulator-token'</code>): returns <code>'emulator-token'</code>, Secret Manager not called;</li>
-      <li>outside the emulator: returns the payload, and <code>accessSecretVersion</code> was called with <code>{ name: 'projects/175229019851/secrets/github-issues-token/versions/latest' }</code>;</li>
+      <li>emulator (<code>FUNCTIONS_EMULATOR</code> stubbed <code>'true'</code>, <code>GH_ISSUES_TOKEN</code> stubbed <code>'emulator-token'</code>): returns <code>'emulator-token'</code>, Secret Manager not called;</li>
+      <li>outside the emulator: returns the payload, and <code>accessSecretVersion</code> was called with <code>{ name: 'projects/175229019851/secrets/GH_ISSUES_TOKEN/versions/latest' }</code>;</li>
       <li>payload <code>Buffer.from('prod-token\n')</code> returns <code>'prod-token'</code>;</li>
       <li>payload <code>null</code> returns <code>''</code>.</li>
     </ul>
   </li>
   <li>- [ ] <strong>Step 2: Run</strong> <code>pnpm --dir functions test src/github-issues.spec.ts src/common.spec.ts</code>. Expected: FAIL (module not found; <code>getGithubIssuesToken</code> is not exported).</li>
-  <li>- [ ] <strong>Step 3: Implement</strong> the signatures above. <code>fileIssue</code> decides "demo" with <code>isDemoProject(deps.projectId)</code> from <code>common.ts</code>. <code>createGithubIssue</code> passes <code>signal: AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS)</code> and never reads the response body on an error status. In <code>common.ts</code>, <code>getSmtpPassword</code> and <code>getGithubIssuesToken</code> share one private reader (environment variable in the emulator, Secret Manager otherwise); only the new getter trims, and <code>getSmtpPassword</code>'s existing tests still pass unchanged. Add <code>GITHUB_ISSUES_TOKEN=</code> to <code>functions/.env.example</code> with a comment: emulator only, optional, fine-grained token with Issues read and write on this repository, leave empty to have issue submission fail locally instead of creating real issues.</li>
+  <li>- [ ] <strong>Step 3: Implement</strong> the signatures above. <code>fileIssue</code> decides "demo" with <code>isDemoProject(deps.projectId)</code> from <code>common.ts</code>. <code>createGithubIssue</code> passes <code>signal: AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS)</code> and never reads the response body on an error status. In <code>common.ts</code>, <code>getSmtpPassword</code> and <code>getGithubIssuesToken</code> share one private reader (environment variable in the emulator, Secret Manager otherwise); only the new getter trims, and <code>getSmtpPassword</code>'s existing tests still pass unchanged. Add <code>GH_ISSUES_TOKEN=</code> to <code>functions/.env.example</code> with a comment: emulator only, optional, fine-grained token with Issues read and write on this repository, leave empty to have issue submission fail locally instead of creating real issues.</li>
   <li>- [ ] <strong>Step 4: Run</strong> the two specs again. Expected: PASS. Add <code>'src/github-issues.spec.ts'</code> and <code>'src/common.spec.ts'</code> to the help area's <code>functions</code> list in <code>areas.mjs</code>; <code>pnpm test:area --check</code> exits 0.</li>
   <li>- [ ] <strong>Step 5: Commit</strong> "Add the server-side GitHub issue module and its token reader".</li>
 </ul>
@@ -226,7 +226,7 @@ export interface IHelpService {
 <h2>Owner steps (not for the implementer)</h2>
 <ol>
   <li>Create a fine-grained token: this repository only, Issues read and write.</li>
-  <li>Store it as the Secret Manager secret <code>github-issues-token</code> in project <code>pip-cost-sharing</code>, readable by the Functions run-time service account.</li>
+  <li>Store it as the Secret Manager secret <code>GH_ISSUES_TOKEN</code> in project <code>pip-cost-sharing</code>, readable by the Functions run-time service account.</li>
   <li>Before merging to <code>release</code>: <code>firebase functions:delete notifyNewIssue --project pip-cost-sharing</code>.</li>
   <li>After the deploy: submit a test report on the live Help page, search the live <code>main-*.js</code> for <code>github_pat</code>, then delete the <code>PERSONAL_ACCESS_TOKEN</code> Actions secret.</li>
 </ol>
