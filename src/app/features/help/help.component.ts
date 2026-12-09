@@ -20,6 +20,7 @@ import {
 } from '@services/help-content.service';
 import { HelpService } from '@services/help.service';
 import { DefaultButtonDirective } from '@directives/default-button.directive';
+import { callableError } from '@utils/callable-error.util';
 import { singleEmail } from '@utils/email-validation';
 
 interface IssueForm {
@@ -50,7 +51,8 @@ export class HelpComponent {
   protected readonly snackbar = inject(MatSnackBar);
   protected readonly analytics = inject(AnalyticsService);
 
-  helpSections: HelpSection[] = [];
+  readonly helpSections: HelpSection[] =
+    this.helpContentService.getAllHelpSections();
 
   protected readonly issueModel = signal<IssueForm>({
     title: '',
@@ -63,15 +65,14 @@ export class HelpComponent {
   });
 
   protected readonly issueForm = form(this.issueModel, (p) => {
+    // The title and body limits match the server's
+    // (functions/src/submit-issue.ts), which checks them again.
     required(p.title, { message: '*Required' });
+    maxLength(p.title, 200, { message: 'Maximum 200 characters' });
     required(p.body, { message: '*Required' });
     maxLength(p.body, 2000, { message: 'Maximum 2000 characters' });
     singleEmail(p.email, { message: '*Invalid email address' });
   });
-
-  constructor() {
-    this.helpSections = this.helpContentService.getAllHelpSections();
-  }
 
   clearForm(): void {
     this.issueForm().reset({ title: '', body: '', email: '' });
@@ -80,12 +81,9 @@ export class HelpComponent {
   async onSubmit(): Promise<void> {
     this.loading.loadingOn();
     const f = this.issueForm().value();
-    const body = f.email
-      ? `${f.body}\n\nSubmitted by: ${f.email}`
-      : f.body;
 
     try {
-      const issue = await this.helpService.createIssue(f.title, body);
+      await this.helpService.submitIssue(f.title, f.body, f.email);
       this.clearForm();
       this.snackbar.openFromComponent(CustomSnackbarComponent, {
         data: { message: 'Issue submitted. Thank you!' },
@@ -93,21 +91,17 @@ export class HelpComponent {
       this.analytics.logEvent('issue_created', {
         action: 'submit_issue',
       });
-
-      try {
-        await this.helpService.notifyAdminOfIssue(issue, f.body, f.email);
-      } catch (notifyError) {
-        this.analytics.logEvent('issue_notify_failed', {
-          action: 'submit_issue',
-          message:
-            notifyError instanceof Error
-              ? notifyError.message
-              : 'Unknown error',
-        });
-      }
     } catch (error) {
+      // The daily limit's message says when to try again; any other failure
+      // gets the generic message.
+      const { code, message } = callableError(error);
       this.snackbar.openFromComponent(CustomSnackbarComponent, {
-        data: { message: 'Error creating issue' },
+        data: {
+          message:
+            code === 'functions/resource-exhausted'
+              ? message
+              : 'Error creating issue',
+        },
       });
       this.analytics.logEvent('issue_create_failed', {
         action: 'submit_issue',
