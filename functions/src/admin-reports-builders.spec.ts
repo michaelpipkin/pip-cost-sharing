@@ -1,11 +1,12 @@
 import { getAuth, type Auth, type UserRecord } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, type DocumentData } from 'firebase-admin/firestore';
 import { describe, expect, it } from 'vitest';
-import { ADMIN_UID_EMU } from './common';
+import { ADMIN_TEST_EMAILS_LOWER, ADMIN_UID_EMU } from './common';
 // index.ts initialises the Admin SDK (the builders below need it).
 import './index';
 import {
   backfillOrphanedRegistrationsInternal,
+  buildActiveGroupsReport,
   buildDaysAgoIso,
   buildDuplicateUsersReport,
   buildExpenseActivityReport,
@@ -28,6 +29,8 @@ import { upsertVerifiedEmail } from './verified-emails';
 const db = getFirestore();
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+const TEST_ACCOUNT_EMAIL = [...ADMIN_TEST_EMAILS_LOWER][0]!;
 
 function stat(report: AdminReportResult, section: string, label: string) {
   const found = report.summary
@@ -132,6 +135,74 @@ describe('buildOverviewReport', () => {
     expect(delta('Users & Members', 'Active Members')).toBe(3);
     expect(delta('Recent Activity (30 days)', 'Groups with Activity')).toBe(1);
     expect(delta('Recent Activity (30 days)', 'Expenses Created')).toBe(1);
+  });
+
+  // Recent Activity and the Active Groups report must agree on which groups
+  // are in use, so one set of groups (each way of meeting or missing the
+  // criteria) is checked against both.
+  it('counts in Recent Activity exactly the groups the Active Groups report lists', async () => {
+    const today = buildDaysAgoIso(0);
+    const stale = buildDaysAgoIso(90);
+    const group = async (
+      members: DocumentData[],
+      expenseDates: string[],
+      paymentDates: string[] = [],
+      fields: DocumentData = {}
+    ) => {
+      const ref = await makeGroup({ active: true, archived: false, ...fields });
+      for (const member of members) await makeMember(ref, member);
+      for (const date of expenseDates) {
+        await ref.collection('expenses').doc(uniqueId('e')).set({ date });
+      }
+      for (const date of paymentDates) {
+        await ref.collection('history').doc(uniqueId('h')).set({ date });
+      }
+      return ref.id;
+    };
+    const before = await buildOverviewReport(db, ADMIN_UID_EMU);
+
+    const inUse = [
+      // Two recent expenses.
+      await group([{}, {}], [today, today]),
+      // An old expense, but a payment recorded today.
+      await group([{}, {}], [stale], [today]),
+    ];
+    const notInUse = [
+      // A single member.
+      await group([{}], [today]),
+      // Two members, only one of them active.
+      await group([{}, { active: false }], [today]),
+      // One of the app's own test accounts.
+      await group([{ email: TEST_ACCOUNT_EMAIL }, {}], [today]),
+      // Nothing in the last 30 days.
+      await group([{}, {}], [stale]),
+      // A payment but no expense.
+      await group([{}, {}], [], [today]),
+      // Archived.
+      await group([{}, {}], [today], [], { archived: true }),
+      // The admin's own group, under an address that is not a test account's.
+      await group(
+        [{ userRef: db.collection('users').doc(ADMIN_UID_EMU), email: 'me@example.com' }, {}],
+        [today]
+      ),
+    ];
+
+    const after = await buildOverviewReport(db, ADMIN_UID_EMU);
+    const activeGroups = await buildActiveGroupsReport(db, ADMIN_UID_EMU);
+    const delta = (label: string) =>
+      stat(after, 'Recent Activity (30 days)', label) -
+      stat(before, 'Recent Activity (30 days)', label);
+    const listed = new Set(activeGroups.tables[0]!.rows.map((r) => r['groupId']));
+
+    expect(inUse.filter((id) => listed.has(id))).toEqual(inUse);
+    expect(notInUse.filter((id) => listed.has(id))).toEqual([]);
+    expect(delta('Groups with Activity')).toBe(inUse.length);
+    // Only the two expenses dated today in the first group.
+    expect(delta('Expenses Created')).toBe(2);
+    // And over everything in the emulator, the two reports give one number.
+    expect(stat(after, 'Recent Activity (30 days)', 'Groups with Activity')).toBe(
+      stat(activeGroups, 'Active Groups', 'Groups matching criteria')
+    );
   });
 
   it('reports the average members per active group to two decimal places', async () => {

@@ -135,9 +135,10 @@ export {
 // in-app usage at all. Mirrors NON_USER_AUTH_EMAILS in scripts/db/lib.ts.
 export const NON_USER_AUTH_EMAILS = new Set(['play_review@google.com']);
 
-// Accounts excluded from the Active Groups report because they belong to
-// the app's own admin/testers rather than real users - their groups would
-// otherwise skew the "genuinely used" picture. Mirrors EXCLUDED_EMAILS in
+// Accounts excluded from the Active Groups report and the Overview's Recent
+// Activity figures because they belong to the app's own admin/testers rather
+// than real users - their groups would otherwise skew the "genuinely used"
+// picture (isActivelyUsed in admin-reports.ts). Mirrors EXCLUDED_EMAILS in
 // scripts/db/queries/active-groups.ts, lowercased for emailLower matching.
 export const ADMIN_TEST_EMAILS_LOWER = new Set([
   'michael.a.pipkin@gmail.com',
