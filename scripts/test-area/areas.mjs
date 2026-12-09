@@ -218,9 +218,11 @@ export const AREAS = {
       `${COMPONENTS}/footer`,
       `${COMPONENTS}/update-prompt-dialog`,
     ],
-    // Mail delivery suppression applies to every email the backend sends.
+    // Mail delivery suppression applies to every email the backend sends, and
+    // the log severity to every line the functions log.
     functions: [
       'src/log-app-error.spec.ts',
+      'src/log-severity.spec.ts',
       'src/mail-suppression.spec.ts',
       ...MAIL_QUEUE_FUNCTIONS,
       // The group email update dialog the shell opens (updateMemberEmails).

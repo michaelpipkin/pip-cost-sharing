@@ -1,3 +1,9 @@
+// Keep this first. It makes every console.* call in the functions write one
+// structured entry, so Cloud Logging records console.error as ERROR,
+// console.warn as WARNING and console.log as INFO. Without it the lines have
+// no severity, and an errors-only view or alert shows a failed call without
+// the line that says why.
+import 'firebase-functions/logger/compat';
 import { initializeApp } from 'firebase-admin/app';
 import {
   DocumentData,
