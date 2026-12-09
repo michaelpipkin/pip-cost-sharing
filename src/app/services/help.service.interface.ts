@@ -1,15 +1,13 @@
-export interface GitHubIssue {
+/** The GitHub issue the submitIssue callable created. */
+export interface SubmittedIssue {
   number: number;
-  html_url: string;
-  title: string;
-  body: string;
+  url: string;
 }
 
 export interface IHelpService {
-  createIssue(title: string, body: string): Promise<GitHubIssue>;
-  notifyAdminOfIssue(
-    issue: GitHubIssue,
-    description: string,
-    reporterEmail?: string
-  ): Promise<void>;
+  submitIssue(
+    title: string,
+    body: string,
+    email?: string
+  ): Promise<SubmittedIssue>;
 }

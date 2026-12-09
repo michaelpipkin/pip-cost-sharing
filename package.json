@@ -1,6 +1,6 @@
 {
   "name": "pipsplit",
-  "version": "1.27.8",
+  "version": "1.27.9",
   "type": "module",
   "packageManager": "pnpm@12.26.0",
   "scripts": {

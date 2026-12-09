@@ -47,8 +47,9 @@ import {
  *   has an owner).
  * - emailLower, when a client writes it, must equal email lowercased.
  * - the callable's token, rate-limit and recipient-cooldown collections,
- *   the group-mail callables' per-caller limits, the verified-address index
- *   and the payment-lookup counters are server-only.
+ *   the group-mail callables' per-caller limits, the verified-address index,
+ *   the payment-lookup counters and the Help form's submission counter are
+ *   server-only.
  * Every denial has a positive control on the same doc by the same user.
  */
 
@@ -553,6 +554,7 @@ test.describe(
         'groupMailLimits/{uid}',
         'verifiedEmails/{id}',
         'paymentLookupLimits/{uid}',
+        'issueSubmitLimits/{id}',
       ].filter((path) => {
         const escaped = path.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
         return !new RegExp(

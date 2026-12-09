@@ -17,6 +17,7 @@ import {
   assertAdmin,
   buildSuccessDelivery,
   callableAppCheck,
+  getGithubIssuesToken,
   getSmtpPassword,
 } from './common';
 
@@ -130,6 +131,44 @@ describe('getSmtpPassword', () => {
     secretManager.accessSecretVersion.mockResolvedValue([{ payload: null }]);
 
     expect(await getSmtpPassword()).toBe('');
+  });
+});
+
+describe('getGithubIssuesToken', () => {
+  it('returns GH_ISSUES_TOKEN from the environment in the emulator, without Secret Manager', async () => {
+    vi.stubEnv('FUNCTIONS_EMULATOR', 'true');
+    vi.stubEnv('GH_ISSUES_TOKEN', 'emulator-token');
+
+    expect(await getGithubIssuesToken()).toBe('emulator-token');
+    expect(secretManager.accessSecretVersion).not.toHaveBeenCalled();
+  });
+
+  it('reads the latest GH_ISSUES_TOKEN secret outside the emulator', async () => {
+    vi.stubEnv('FUNCTIONS_EMULATOR', 'false');
+    secretManager.accessSecretVersion.mockResolvedValue([
+      { payload: { data: Buffer.from('prod-token') } },
+    ]);
+
+    expect(await getGithubIssuesToken()).toBe('prod-token');
+    expect(secretManager.accessSecretVersion).toHaveBeenCalledWith({
+      name: 'projects/175229019851/secrets/GH_ISSUES_TOKEN/versions/latest',
+    });
+  });
+
+  it('trims the newline a piped-in secret ends with', async () => {
+    vi.stubEnv('FUNCTIONS_EMULATOR', 'false');
+    secretManager.accessSecretVersion.mockResolvedValue([
+      { payload: { data: Buffer.from('prod-token\n') } },
+    ]);
+
+    expect(await getGithubIssuesToken()).toBe('prod-token');
+  });
+
+  it('returns an empty string when the secret has no payload', async () => {
+    vi.stubEnv('FUNCTIONS_EMULATOR', 'false');
+    secretManager.accessSecretVersion.mockResolvedValue([{ payload: null }]);
+
+    expect(await getGithubIssuesToken()).toBe('');
   });
 });
 

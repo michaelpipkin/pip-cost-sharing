@@ -148,6 +148,10 @@ service cloud.firestore {
     match /paymentLookupLimits/{uid} {
       allow read, write: if false;
     }
+    // The Help form's global submission counter (functions/src/submit-issue.ts).
+    match /issueSubmitLimits/{id} {
+      allow read, write: if false;
+    }
 
     // admin_config: admin-only. Cloud Functions use the Admin SDK and bypass
     // these rules; this prevents regular users from reading or modifying

@@ -72,6 +72,6 @@ e2e/
   auth/ smoke/ groups/ critical-flows/   # specs
   rental/ memorized/ split/ receipts/    # specs: rental wizard, memorized expenses, public split tool, receipt attach/scan
   account/ categories/ members/ invites/ # specs: account settings, categories, members, invites + registration
-  tours/ admin/                          # specs: guided tours, admin page (mail log, error log, reports)
+  tours/ admin/ help/                    # specs: guided tours, admin page (mail log, error log, reports), the public Help page's issue form
   feature-tour/     # screenshot capture config (not part of the suite)
 ```

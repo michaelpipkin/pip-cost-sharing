@@ -77,6 +77,7 @@ export {
 } from './member-email';
 export { getMemberPaymentMethods } from './payment-methods';
 export { scanReceipt } from './receipt-ocr';
+export { submitIssue } from './submit-issue';
 export { createUserProfileOnSignUp } from './user-onboarding';
 export {
   runAdminReport,
@@ -88,8 +89,6 @@ initializeApp();
 
 const db = getFirestore();
 const storage = getStorage();
-
-const ISSUE_NOTIFY_EMAIL = 'admin@pipsplit.com';
 
 const PLAY_STORE_URL =
   'https://play.google.com/store/apps/details?id=com.pipsplit.app';
@@ -1982,81 +1981,11 @@ export const sendGroupInvite = onCall<{
 });
 
 // ---------------------------------------------------------------------------
-// New Issue Notification — GitHub issue creation happens client-side (see
-// HelpService.createIssue), authenticated as the repo owner, so GitHub never
-// notifies us of issues we effectively "create ourselves." This function
-// emails the admin directly once the client confirms the issue was filed.
-//
-// Deliberately NOT gated behind request.auth: the /help page is public and
-// the app does not use anonymous sign-in, so a logged-out bug reporter must
-// still be able to trigger this. The recipient is hardcoded server-side
-// (not client-controlled), so an unauthenticated caller can only cause a
-// mail to be sent to the admin — it cannot be abused to spam other inboxes.
-//
-// Also deliberately NOT App Check-enforced, same reasoning as logAppError:
-// this is the in-app "ask for help" channel, so enforcing it would block
-// the exact users who most need it - anyone hitting an App Check failure
-// themselves. Same low-risk profile as logAppError: hardcoded recipient,
-// no auth check to bypass, nothing here an unenforced caller can abuse
-// beyond sending the admin an email. For the same reason it is exempt from
-// the per-caller group-mail allowance (mail-allowance.ts).
-// ---------------------------------------------------------------------------
-
-export const notifyNewIssue = onCall<{
-  number: number;
-  url: string;
-  title: string;
-  body: string;
-  reporterEmail?: string;
-}>(async (request) => {
-  const { number, url, title, body, reporterEmail } = request.data;
-  if (!number || !url || !title) {
-    throw new HttpsError(
-      'invalid-argument',
-      'number, url, and title are required'
-    );
-  }
-
-  const subject = `New PipSplit issue #${number}: ${title}`;
-  const reporterLine = reporterEmail
-    ? `Reported by: ${reporterEmail}\n`
-    : '';
-  const bodySection = body ? `\n${body}\n\n` : '\n';
-  const bodyText =
-    `A new issue was filed on PipSplit:\n\n` +
-    `Title: ${title}\n` +
-    `${reporterLine}` +
-    bodySection +
-    `View it on GitHub: ${url}`;
-
-  const reporterHtml = reporterEmail
-    ? `<p style="margin:0 0 16px 0;"><strong>Reported by:</strong> ${escapeHtml(reporterEmail)}</p>`
-    : '';
-  const bodyHtml = buildEmailHtml(
-    `<p style="color:#105208;font-size:18px;font-weight:bold;margin:0 0 16px 0;">New Issue Filed</p>` +
-      `<h3 style="color:#191d17;margin:0 0 12px 0;">${escapeHtml(title)}</h3>` +
-      reporterHtml +
-      (body
-        ? `<p style="margin:0 0 20px 0;white-space:pre-wrap;">${escapeHtml(body)}</p>`
-        : '') +
-      `<p style="margin:0;"><a href="${escapeHtml(url)}" style="display:inline-block;background-color:#105208;color:#ffffff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:bold;">View Issue #${number} on GitHub</a></p>`,
-    'You received this email because you are the PipSplit admin.'
-  );
-
-  await db.collection('mail').add({
-    to: ISSUE_NOTIFY_EMAIL,
-    message: { subject, text: bodyText, html: bodyHtml },
-  });
-
-  console.log(`New issue notification sent for issue #${number}`);
-  return { success: true };
-});
-
-// ---------------------------------------------------------------------------
 // Mail queue sender — replaces the retired "Trigger Email from Firestore"
 // extension. Watches the `mail` collection (written to by
-// handleMemberPaymentEmail, handleSettleEmail, logAppError, sendGroupInvite
-// and notifyNewIssue above, and by the group-emails.ts callables), delivers
+// handleMemberPaymentEmail, handleSettleEmail, logAppError and
+// sendGroupInvite above, submitIssue in submit-issue.ts, and the
+// group-emails.ts callables), delivers
 // each queued message via SMTP, and writes back a `delivery` object in the
 // same shape the extension used to, which src/app/models/mail.ts and the
 // admin email-log UI already expect.

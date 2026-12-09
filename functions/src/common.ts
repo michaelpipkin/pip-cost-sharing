@@ -194,13 +194,31 @@ export function buildSuppressedDelivery(
   });
 }
 
-export const getSmtpPassword = async () => {
+/**
+ * A server secret: the named environment variable under the Functions
+ * emulator (functions/.env), the latest version of the named Secret Manager
+ * secret otherwise.
+ */
+async function readSecret(
+  envVar: string,
+  secretId: string
+): Promise<string | undefined> {
   if (process.env.FUNCTIONS_EMULATOR === 'true') {
-    return process.env.SMTP_PASSWORD;
-  } else {
-    const name = 'projects/175229019851/secrets/smtp-password/versions/latest';
-    const [version] = await smsClient.accessSecretVersion({ name });
-    const payload = version.payload?.data?.toString() || '';
-    return payload;
+    return process.env[envVar];
   }
-};
+  const name = `projects/175229019851/secrets/${secretId}/versions/latest`;
+  const [version] = await smsClient.accessSecretVersion({ name });
+  return version.payload?.data?.toString() || '';
+}
+
+export const getSmtpPassword = () =>
+  readSecret('SMTP_PASSWORD', 'smtp-password');
+
+/**
+ * The fine-grained GitHub token (Issues: read and write on this repository)
+ * that github-issues.ts creates Help-page issues with. Trimmed, because a
+ * secret piped in with `echo` ends in a newline, which is not valid in an
+ * Authorization header.
+ */
+export const getGithubIssuesToken = async (): Promise<string | undefined> =>
+  (await readSecret('GH_ISSUES_TOKEN', 'GH_ISSUES_TOKEN'))?.trim();

@@ -21,8 +21,7 @@ describe('HelpComponent', () => {
   let component: HelpComponent;
   let el: HTMLElement;
   let mockHelpService: {
-    createIssue: ReturnType<typeof vi.fn>;
-    notifyAdminOfIssue: ReturnType<typeof vi.fn>;
+    submitIssue: ReturnType<typeof vi.fn>;
   };
   let mockHelpContentService: {
     getAllHelpSections: ReturnType<typeof vi.fn>;
@@ -42,13 +41,10 @@ describe('HelpComponent', () => {
     mockSnackBar = createMockSnackBar();
     mockLoadingService = createMockLoadingService();
     mockHelpService = {
-      createIssue: vi.fn().mockResolvedValue({
+      submitIssue: vi.fn().mockResolvedValue({
         number: 42,
-        html_url: 'https://github.com/michaelpipkin/pip-cost-sharing/issues/42',
-        title: 'Test Issue',
-        body: 'Issue body text',
+        url: 'https://github.com/michaelpipkin/pip-cost-sharing/issues/42',
       }),
-      notifyAdminOfIssue: vi.fn().mockResolvedValue(undefined),
     };
     mockHelpContentService = {
       getAllHelpSections: vi.fn().mockReturnValue(mockSections),
@@ -153,6 +149,31 @@ describe('HelpComponent', () => {
       fixture.detectChanges();
       expect(query('issue-email-error-0')).toBeNull();
     });
+
+    // The server refuses a longer title (functions/src/submit-issue.ts).
+    it('should show an error and disable submit for a 201-character title', async () => {
+      setInputValue('issue-title-input', 'x'.repeat(201));
+      setInputValue('issue-body-input', 'Issue body text');
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(query('issue-title-error-0')?.textContent).toContain(
+        'Maximum 200 characters'
+      );
+      expect((query('submit-issue-button') as HTMLButtonElement).disabled).toBe(
+        true
+      );
+    });
+
+    it('should accept a 200-character title', async () => {
+      setInputValue('issue-title-input', 'x'.repeat(200));
+      setInputValue('issue-body-input', 'Issue body text');
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(query('issue-title-error-0')).toBeNull();
+      expect((query('submit-issue-button') as HTMLButtonElement).disabled).toBe(
+        false
+      );
+    });
   });
 
   describe('clearForm', () => {
@@ -208,21 +229,23 @@ describe('HelpComponent', () => {
       await fixture.whenStable();
     });
 
-    it('should call helpService.createIssue with title and body', async () => {
+    it('should submit the title, body and an empty email', async () => {
       await component.onSubmit();
-      expect(mockHelpService.createIssue).toHaveBeenCalledWith(
+      expect(mockHelpService.submitIssue).toHaveBeenCalledWith(
         'Test Issue',
-        'Issue body text'
+        'Issue body text',
+        ''
       );
     });
 
-    it('should append email to body when email is provided', async () => {
+    it('should pass the email separately, leaving the body as typed', async () => {
       setInputValue('issue-email-input', 'user@example.com');
       await fixture.whenStable();
       await component.onSubmit();
-      expect(mockHelpService.createIssue).toHaveBeenCalledWith(
+      expect(mockHelpService.submitIssue).toHaveBeenCalledWith(
         'Test Issue',
-        'Issue body text\n\nSubmitted by: user@example.com'
+        'Issue body text',
+        'user@example.com'
       );
     });
 
@@ -245,57 +268,57 @@ describe('HelpComponent', () => {
 
     it('should show success snackbar on success', async () => {
       await component.onSubmit();
-      expect(mockSnackBar.openFromComponent).toHaveBeenCalled();
-    });
-
-    it('should show error snackbar on failure', async () => {
-      mockHelpService.createIssue.mockRejectedValue(new Error('API error'));
-      await component.onSubmit();
-      expect(mockSnackBar.openFromComponent).toHaveBeenCalled();
-    });
-
-    it('should notify the admin with the created issue after a successful submission', async () => {
-      await component.onSubmit();
-      expect(mockHelpService.notifyAdminOfIssue).toHaveBeenCalledWith(
-        {
-          number: 42,
-          html_url:
-            'https://github.com/michaelpipkin/pip-cost-sharing/issues/42',
-          title: 'Test Issue',
-          body: 'Issue body text',
-        },
-        'Issue body text',
-        ''
-      );
-    });
-
-    it('should pass the reporter email to notifyAdminOfIssue when provided', async () => {
-      setInputValue('issue-email-input', 'user@example.com');
-      await fixture.whenStable();
-      await component.onSubmit();
-      expect(mockHelpService.notifyAdminOfIssue).toHaveBeenCalledWith(
+      expect(mockSnackBar.openFromComponent).toHaveBeenCalledWith(
         expect.anything(),
-        'Issue body text',
-        'user@example.com'
+        expect.objectContaining({ data: { message: 'Issue submitted. Thank you!' } })
       );
     });
 
-    it('should not call notifyAdminOfIssue when issue creation fails', async () => {
-      mockHelpService.createIssue.mockRejectedValue(new Error('API error'));
+    it('should show a generic error snackbar on failure', async () => {
+      mockHelpService.submitIssue.mockRejectedValue(new Error('API error'));
       await component.onSubmit();
-      expect(mockHelpService.notifyAdminOfIssue).not.toHaveBeenCalled();
+      expect(mockSnackBar.openFromComponent).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ data: { message: 'Error creating issue' } })
+      );
     });
 
-    it('should still show the success snackbar when the admin notification fails', async () => {
-      mockHelpService.notifyAdminOfIssue.mockRejectedValue(
-        new Error('Notify failed')
+    it('should keep the form contents when the submission fails', async () => {
+      mockHelpService.submitIssue.mockRejectedValue(new Error('API error'));
+      await component.onSubmit();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(
+        (el.querySelector('[data-testid="issue-title-input"]') as HTMLInputElement).value
+      ).toBe('Test Issue');
+    });
+
+    it("should show the server's message when the daily limit is reached", async () => {
+      const limitReached =
+        'Too many reports have been submitted today. Please try again tomorrow.';
+      // The Functions SDK appends the HTTP status to a server refusal.
+      mockHelpService.submitIssue.mockRejectedValue(
+        Object.assign(new Error(`${limitReached} [429]`), {
+          code: 'functions/resource-exhausted',
+        })
       );
       await component.onSubmit();
       expect(mockSnackBar.openFromComponent).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({
-          data: { message: 'Issue submitted. Thank you!' },
+        expect.objectContaining({ data: { message: limitReached } })
+      );
+    });
+
+    it('should show the generic error for any other resource-exhausted failure', async () => {
+      mockHelpService.submitIssue.mockRejectedValue(
+        Object.assign(new Error('resource-exhausted [429]'), {
+          code: 'functions/resource-exhausted',
         })
+      );
+      await component.onSubmit();
+      expect(mockSnackBar.openFromComponent).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ data: { message: 'Error creating issue' } })
       );
     });
 
