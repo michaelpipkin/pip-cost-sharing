@@ -201,12 +201,7 @@ jobs:
           # Add the private key (preserve newlines)
           echo "${{ secrets.DEPLOY_PRIVATE_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          
-          # Debug: Check if key file was created correctly
-          echo "Key file size: $(wc -c < ~/.ssh/deploy_key)"
-          echo "Key file first line: $(head -1 ~/.ssh/deploy_key)"
-          echo "Key file last line: $(tail -1 ~/.ssh/deploy_key)"
-          
+
           # Add GitHub to known hosts
           ssh-keyscan github.com >> ~/.ssh/known_hosts
           
