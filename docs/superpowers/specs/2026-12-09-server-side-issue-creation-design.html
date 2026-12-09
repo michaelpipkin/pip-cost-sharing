@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server-Side Issue Creation — Design</title>
+<style>
+  :root { --fg:#1d1f23; --muted:#5b6170; --bg:#fff; --line:#dde1e8; --accent:#2f5fb3; --note:#f4f6fa; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6e8ec; --muted:#a0a6b3; --bg:#16181c; --line:#2c3038; --accent:#7fa6ee; --note:#1f2228; } }
+  body { font: 16px/1.6 system-ui, sans-serif; color:var(--fg); background:var(--bg); max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.8rem; margin-bottom: .2rem; }
+  h2 { margin-top: 2.2rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+  .meta { color: var(--muted); margin-top: 0; }
+  code { font-size: .92em; background: var(--note); padding: 1px 4px; border-radius: 3px; }
+  table { border-collapse: collapse; width: 100%; font-size: .94rem; }
+  th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: var(--note); }
+  .call { color: var(--accent); font-weight: 600; font-size: .85em; }
+  .box { background: var(--note); border-left: 3px solid var(--accent); padding: 8px 14px; margin: 1rem 0; }
+</style>
+</head>
+<body>
+
+<h1>Server-Side Issue Creation — Design</h1>
+<p class="meta">pip-cost-sharing · 2026-12-09 · Status: approved by the owner in conversation (short design for a small change)</p>
+
+<p>Tags: <span class="call">[my call]</span> marks decisions Claude made that the owner has not explicitly confirmed.</p>
+
+<h2>1. Intent</h2>
+<p>A scanner reported, correctly, that the live bundle at pipsplit.com contained a GitHub personal access token. The Help page's "report an issue" form called the GitHub API from the browser, so the token had to ship to every visitor. The owner has revoked that token (confirmed: GitHub answers 401 for it). This change makes sure no GitHub token is ever in the browser bundle again, and gets the feedback form and the deploy pipeline working again.</p>
+
+<h2>2. What was found</h2>
+<ul>
+  <li>The bundle token came from the Actions secret <code>PERSONAL_ACCESS_TOKEN</code>, which <code>firebase-deploy.yml</code> wrote into the gitignored <code>src/app/github.config.ts</code> before the build. The secret was last updated 2025-01-10 and still holds the revoked value.</li>
+  <li>The same secret is the <code>token:</code> for the deploy workflow's checkout step, so the next push to <code>release</code> would fail at checkout.</li>
+  <li>The feedback form on the live site fails now, because the live bundle carries the revoked token.</li>
+  <li>The token was never committed to git. No sign of misuse: only the <code>dev</code>, <code>main</code> and <code>release</code> branches exist and their heads match the local clone, no tags, releases or webhooks, one deploy key from July 2025, routine workflow runs, five ordinary issues.</li>
+  <li><code>notifyNewIssue</code> takes the issue number and URL from the caller, with no sign-in and no App Check. Anyone can use it to email the admin a "View Issue" button that points anywhere.</li>
+</ul>
+
+<h2>3. Goals, non-goals, anti-goals</h2>
+<ul>
+  <li><strong>Goal:</strong> the GitHub token lives only on the server; the browser calls a Cloud Function.</li>
+  <li><strong>Goal:</strong> logged-out visitors can still report a problem. The Help page is public on purpose.</li>
+  <li><strong>Goal:</strong> the admin notification email carries the URL GitHub returned, never one the caller supplied.</li>
+  <li><strong>Goal:</strong> the deploy pipeline no longer needs <code>PERSONAL_ACCESS_TOKEN</code> at all.</li>
+  <li><strong>Non-goal:</strong> rewriting git history (the token was never committed) or changing the Help page's look.</li>
+  <li><strong>Non-goal:</strong> supporting old browser tabs that still call <code>notifyNewIssue</code>. Their issue creation already fails with the revoked token.</li>
+  <li><strong>Anti-goal:</strong> any path that puts a GitHub token back into client code, a client config file or a build step.</li>
+  <li><strong>Anti-goal:</strong> a test or the test emulators creating a real GitHub issue.</li>
+</ul>
+
+<h2>4. Approaches</h2>
+<table>
+  <tr><th>Approach</th><th>Trade-off</th><th>Outcome</th></tr>
+  <tr>
+    <td>One callable, <code>submitIssue</code>, that creates the issue and queues the admin email; token read from Secret Manager at run time, the way <code>getSmtpPassword</code> reads the SMTP password.</td>
+    <td>One round trip, no caller-supplied URL, follows a pattern the project already runs in production. The owner creates the secret by hand.</td>
+    <td><strong>Chosen.</strong></td>
+  </tr>
+  <tr>
+    <td>Keep two calls: a new <code>createIssue</code> callable plus the existing <code>notifyNewIssue</code>.</td>
+    <td>Smaller diff, but leaves the caller-supplied URL in the admin email.</td>
+    <td>Rejected.</td>
+  </tr>
+  <tr>
+    <td>Require sign-in on the callable (the advice from the web chat).</td>
+    <td>Easy per-user rate limit, but logged-out visitors could no longer report a problem, which the existing code rules out on purpose.</td>
+    <td>Rejected.</td>
+  </tr>
+  <tr>
+    <td>Firebase's <code>defineSecret</code> instead of the run-time Secret Manager client.</td>
+    <td>The Firebase-native way, but a second secret mechanism in one codebase, and it needs the deploy service account to manage secret access at deploy time.</td>
+    <td>Rejected. <span class="call">[my call]</span></td>
+  </tr>
+</table>
+
+<h2>5. Design</h2>
+<ul>
+  <li><strong>Callable <code>submitIssue</code></strong> takes <code>{ title, body, email? }</code> and returns <code>{ number, url }</code>. No sign-in required and no App Check enforcement, for the reasons already written above <code>notifyNewIssue</code>.</li>
+  <li><strong>Validation on the server:</strong> title required, at most 200 characters; body required, at most 2000 (the form's limit); email optional, checked with the server's existing single-address rule. The form gets the same 200-character title limit. <span class="call">[my call]</span></li>
+  <li><strong>Spam guard:</strong> one global counter, 20 submissions per 24 hours, using <code>consumeAllowance</code> from <code>call-allowance.ts</code> with a fixed key. Someone who uses up the day's 20 blocks real reports until the window ends; that is the accepted cost of a public form. Invalid input is refused before the counter is charged, and a submission GitHub refuses is refunded. The counter is one fixed document, so there is nothing for the nightly cleanup to prune; Firestore rules deny clients the collection. <span class="call">[my call]</span></li>
+  <li><strong>No mentions from the owner's account:</strong> issues are created as the owner, so an <code>@name</code> in a public form's text would make the owner's account notify that GitHub user. The text sent to GitHub gets a zero-width space after each <code>@</code> that starts a name; the admin email keeps the text as typed. <span class="call">[my call, added while planning]</span></li>
+  <li><strong>GitHub call:</strong> <code>POST /repos/michaelpipkin/pip-cost-sharing/issues</code> with the title, the body (plus <code>Submitted by: &lt;email&gt;</code> when given, as today) and the <code>michaelpipkin</code> assignee. It lives in its own module so a spec can drive it with a fake <code>fetch</code>.</li>
+  <li><strong>Token:</strong> Secret Manager secret <code>github-issues-token</code> in production; <code>GITHUB_ISSUES_TOKEN</code> from <code>functions/.env</code> in the Functions emulator. The value is trimmed, because a secret piped in with <code>echo</code> ends in a newline. GitHub failures reach the caller as one generic message; the token and GitHub's response never appear in an error or a log line.</li>
+  <li><strong>Demo projects never reach GitHub:</strong> under a <code>demo-*</code> project (the test emulators) the function skips the GitHub call and returns a placeholder issue, the same idea as mail suppression there. <span class="call">[my call]</span></li>
+  <li><strong>Admin email:</strong> same content as today, built from GitHub's response. If queueing the email fails after the issue exists, the function logs it and still returns success, so the reporter does not retry and file a duplicate. <span class="call">[my call]</span></li>
+  <li><strong>Client:</strong> <code>HelpService.createIssue(title, body, email?)</code> calls the callable. <code>notifyAdminOfIssue</code>, <code>github.config.ts</code>, its example file, its README row and its <code>.gitignore</code> line are removed. When the day's limit is reached the form shows the server's "try again tomorrow" message; every other failure keeps today's generic message.</li>
+  <li><strong>Workflows:</strong> <code>firebase-deploy.yml</code> loses the "Create Github config file" step and the checkout <code>token:</code> line (the default token is enough for a public repo, and the push to <code>main</code> uses the SSH deploy key). <code>dependabot-agent.yml</code> loses its copy of the example file.</li>
+  <li><strong>Tests:</strong> a functions spec for <code>submitIssue</code> replaces <code>notify-new-issue.spec.ts</code>; the Help service and component specs are updated; an e2e test submits the form logged out. <code>pnpm test:area help</code> and <code>pnpm test:area --check</code> must pass.</li>
+</ul>
+
+<h2>6. The owner's part</h2>
+<div class="box">
+<ol>
+  <li>Create a new fine-grained token: this repository only, <em>Issues: Read and write</em>, nothing else.</li>
+  <li>Store it in Secret Manager as <code>github-issues-token</code>, and make sure the Functions run-time service account can read it, as it can <code>smtp-password</code>.</li>
+  <li>Before the release that ships this, delete the old function: <code>firebase functions:delete notifyNewIssue --project pip-cost-sharing</code>. A non-interactive deploy stops when a deployed function is missing from the source.</li>
+  <li>After the first deploy with this change succeeds, delete the <code>PERSONAL_ACCESS_TOKEN</code> Actions secret, and search the new <code>main-*.js</code> for <code>github_pat</code>.</li>
+</ol>
+</div>
+
+<h2>7. Left to the builder</h2>
+<p>Names of the new module, the counter collection and the test files; the exact error messages; how the e2e test asserts success.</p>
+
+</body>
+</html>

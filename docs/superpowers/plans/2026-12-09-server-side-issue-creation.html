@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server-Side Issue Creation Plan</title>
+<style>
+  :root { --fg:#1d1f23; --muted:#5b6170; --bg:#fff; --line:#dde1e8; --accent:#2f5fb3; --note:#f4f6fa; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6e8ec; --muted:#a0a6b3; --bg:#16181c; --line:#2c3038; --accent:#7fa6ee; --note:#1f2228; } }
+  body { font: 15.5px/1.6 system-ui, sans-serif; color:var(--fg); background:var(--bg); max-width: 900px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.7rem; margin-bottom: .2rem; }
+  h2 { margin-top: 2.2rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+  h3 { margin-top: 1.8rem; }
+  code { font-size: .9em; background: var(--note); padding: 1px 4px; border-radius: 3px; }
+  pre { background: var(--note); padding: 10px 14px; overflow-x: auto; font-size: .85em; line-height: 1.45; border-radius: 4px; }
+  pre code { background: none; padding: 0; }
+  .meta { color: var(--muted); margin-top: 0; }
+  .box { background: var(--note); border-left: 3px solid var(--accent); padding: 8px 14px; margin: 1rem 0; }
+  li { margin: .25rem 0; }
+  ul.steps { list-style: none; padding-left: 0; }
+</style>
+</head>
+<body>
+
+<h1>Server-Side Issue Creation Implementation Plan</h1>
+<p class="meta">pip-cost-sharing · 2026-12-09 · branch <code>server-side-issue-creation</code> off <code>dev</code></p>
+
+<div class="box"><strong>For agentic workers:</strong> REQUIRED SUB-SKILL: use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task by task. Steps use checkbox (<code>- [ ]</code>) syntax for tracking.</div>
+
+<p><strong>Goal:</strong> The Help page's "report an issue" form creates its GitHub issue through a Cloud Function, so no GitHub token is in the browser bundle, a client config file or a build step.</p>
+<p><strong>Architecture:</strong> A public callable <code>submitIssue</code> validates the report, charges a global daily counter, creates the issue with a token read from Secret Manager, and queues the admin email from GitHub's own response. It replaces the browser's direct GitHub call and the <code>notifyNewIssue</code> callable. The GitHub request sits in its own module and takes its <code>fetch</code> as a parameter, so no spec can reach GitHub.</p>
+<p><strong>Tech stack:</strong> Angular 22 (zoneless, signals, no RxJS), Firebase Functions v2 (Node 22 global <code>fetch</code>, Admin SDK), Vitest (app and functions), Playwright e2e on the isolated test emulators, GitHub Actions.</p>
+<p><strong>Spec:</strong> <code>docs/superpowers/specs/2026-12-09-server-side-issue-creation-design.html</code> (approved 2026-12-09). Read it with this plan.</p>
+
+<h2>Global Constraints</h2>
+<ul>
+  <li>No GitHub token in any client file, client config or build step. After Task 4, <code>github_pat</code>, <code>personalAccessToken</code> and <code>api.github.com</code> appear nowhere under <code>src/</code> or in a fresh <code>dist/browser</code>.</li>
+  <li>No spec and no test-emulator run may call the real GitHub API. Every spec passes a fake <code>fetchFn</code> or mocks <code>fileIssue</code>. Never stub <code>GCLOUD_PROJECT</code> in a spec; the project id is passed as a parameter.</li>
+  <li>The token, and GitHub's response body, never appear in an error message or a log line.</li>
+  <li>Exact values: callable <code>submitIssue</code>; secret <code>projects/175229019851/secrets/github-issues-token/versions/latest</code>; emulator variable <code>GITHUB_ISSUES_TOKEN</code>; title at most 200 characters; body at most 2000; 20 submissions per 24 hours; counter document <code>issueSubmitLimits/global</code>; admin recipient <code>admin@pipsplit.com</code>; GitHub request timeout 10 s.</li>
+  <li>No sign-in check and no App Check enforcement on <code>submitIssue</code> (the Help page is public).</li>
+  <li><code>notifyNewIssue</code> is deleted outright. No old-client or stale-tab handling, in code, comments or tests.</li>
+  <li>Project conventions (CLAUDE.md): signals and <code>@if</code>/<code>@for</code>, no RxJS, no lifecycle hooks, class-level <code>inject()</code> is <code>protected readonly</code>; pnpm only; never run <code>pnpm install</code>; tests only on the isolated test emulators; no git worktrees and no <code>node_modules</code> links.</li>
+  <li>Test patterns come from the <code>pip-angular-testing</code> skill. Functions specs: unique ids, own documents only, handlers driven through <code>.run()</code>.</li>
+  <li>Commits are local only, on the branch above, with plain-sentence messages. Never push.</li>
+</ul>
+
+<h2>Review Focus</h2>
+<ol>
+  <li>A whitespace-only or non-string title or body, or a <code>null</code> payload: the caller gets <code>invalid-argument</code>, nothing crashes, and the daily counter is not charged. (Task 2)</li>
+  <li>The Secret Manager value ends in a newline, as it does when piped in with <code>echo</code>: the token is trimmed, so the <code>Authorization</code> header is valid. (Task 1)</li>
+  <li>GitHub answers with an error status, answers 2xx without an issue number, or never answers: the caller sees the one generic failure message, the counter is refunded, no admin email is queued, and the token is in no message. (Tasks 1 and 2)</li>
+  <li>The text contains <code>@name</code>: the owner's account does not notify that GitHub user, and the admin email still shows the text as typed. (Tasks 1 and 2)</li>
+  <li>The day's limit is reached: the reporter is told to try again tomorrow, not shown a generic error. (Tasks 2 and 3)</li>
+</ol>
+
+<hr>
+
+<h3>Task 1: GitHub issue module and token reader</h3>
+<p><strong>Files:</strong></p>
+<ul>
+  <li>Create: <code>functions/src/github-issues.ts</code>, <code>functions/src/github-issues.spec.ts</code></li>
+  <li>Modify: <code>functions/src/common.ts</code> (<code>getSmtpPassword</code>, line 197 on), <code>functions/src/common.spec.ts</code>, <code>functions/.env.example</code>, <code>scripts/test-area/areas.mjs</code> (help area)</li>
+</ul>
+<p><strong>Interfaces produced:</strong></p>
+<pre><code>// functions/src/github-issues.ts
+export const GITHUB_ISSUES_API_URL =
+  'https://api.github.com/repos/michaelpipkin/pip-cost-sharing/issues';
+export const GITHUB_ISSUES_HTML_URL =
+  'https://github.com/michaelpipkin/pip-cost-sharing/issues';
+export const ISSUE_ASSIGNEE = 'michaelpipkin';
+export const GITHUB_REQUEST_TIMEOUT_MS = 10_000;
+
+export interface IssueInput { title: string; body: string }
+export interface CreatedIssue { number: number; url: string }
+
+/** Every GitHub failure. `status` is the HTTP status, 0 when there was no
+ *  response. The message is `GitHub issue request failed (${detail})`. */
+export class GithubIssueError extends Error {
+  constructor(readonly status: number, detail: string);
+}
+
+/** Puts a zero-width space (U+200B) after each `@` that a letter or digit follows. */
+export function neutralizeMentions(text: string): string;
+
+export async function createGithubIssue(
+  token: string,
+  issue: IssueInput,
+  fetchFn: typeof fetch = fetch
+): Promise&lt;CreatedIssue&gt;;
+
+export async function fileIssue(
+  issue: IssueInput,
+  deps: {
+    projectId: string | undefined;
+    getToken: () =&gt; Promise&lt;string | undefined&gt;;
+    fetchFn?: typeof fetch;
+  }
+): Promise&lt;CreatedIssue&gt;;
+
+// functions/src/common.ts
+export const getGithubIssuesToken: () =&gt; Promise&lt;string | undefined&gt;;</code></pre>
+<ul class="steps">
+  <li>- [ ] <strong>Step 1: Write the failing tests</strong> in <code>github-issues.spec.ts</code>. No emulator data and no <code>./index</code> import. Use a <code>vi.fn</code> fake fetch that resolves <code>{ ok, status, json }</code>.
+    <ul>
+      <li><code>neutralizeMentions</code>: <code>'ping @octocat and @org/team'</code> becomes <code>'ping @\u200boctocat and @\u200borg/team'</code>; <code>'a @ b'</code> and <code>'trailing @'</code> are unchanged.</li>
+      <li><code>createGithubIssue('tok', { title: 'T', body: 'B' }, fake)</code> with a 201 reply <code>{ number: 7, html_url: 'https://github.com/michaelpipkin/pip-cost-sharing/issues/7' }</code>: resolves <code>{ number: 7, url: that html_url }</code>; the fake was called once with <code>GITHUB_ISSUES_API_URL</code>, method <code>POST</code>, headers <code>Authorization: 'Bearer tok'</code>, <code>Accept: 'application/vnd.github+json'</code>, <code>'X-GitHub-Api-Version': '2022-11-28'</code>, <code>'Content-Type': 'application/json'</code>, <code>'User-Agent': 'pipsplit-functions'</code>, a parsed body equal to <code>{ title: 'T', body: 'B', assignees: ['michaelpipkin'] }</code>, and a <code>signal</code> that is an <code>AbortSignal</code>.</li>
+      <li><code>it.each([401, 403, 422, 500])</code>: a reply with <code>ok: false</code> and that status rejects with a <code>GithubIssueError</code> whose <code>status</code> is that number and whose message does not contain <code>'tok'</code>.</li>
+      <li>A 201 reply whose JSON is <code>{}</code>, and one whose <code>number</code> is a string: both reject with <code>GithubIssueError</code>.</li>
+      <li>A fake fetch that rejects with <code>new Error('socket hang up tok')</code>: rejects with <code>GithubIssueError</code>, <code>status</code> 0, message without <code>'tok'</code>.</li>
+      <li><code>fileIssue(issue, { projectId: 'demo-pipsplit-test', getToken, fetchFn })</code>: resolves <code>{ number: 0, url: GITHUB_ISSUES_HTML_URL }</code>; neither <code>getToken</code> nor <code>fetchFn</code> was called.</li>
+      <li><code>fileIssue(issue, { projectId: 'pip-cost-sharing', getToken: async () =&gt; 'tok', fetchFn })</code>: the fake fetch got <code>Authorization: 'Bearer tok'</code>, and the result is the created issue.</li>
+      <li><code>it.each([undefined, ''])</code> as the token with project <code>'pip-cost-sharing'</code>: rejects with <code>GithubIssueError</code> status 0; <code>fetchFn</code> not called.</li>
+    </ul>
+    In <code>common.spec.ts</code>, add <code>describe('getGithubIssuesToken')</code> beside <code>getSmtpPassword</code>'s, using the same Secret Manager mock:
+    <ul>
+      <li>emulator (<code>FUNCTIONS_EMULATOR</code> stubbed <code>'true'</code>, <code>GITHUB_ISSUES_TOKEN</code> stubbed <code>'emulator-token'</code>): returns <code>'emulator-token'</code>, Secret Manager not called;</li>
+      <li>outside the emulator: returns the payload, and <code>accessSecretVersion</code> was called with <code>{ name: 'projects/175229019851/secrets/github-issues-token/versions/latest' }</code>;</li>
+      <li>payload <code>Buffer.from('prod-token\n')</code> returns <code>'prod-token'</code>;</li>
+      <li>payload <code>null</code> returns <code>''</code>.</li>
+    </ul>
+  </li>
+  <li>- [ ] <strong>Step 2: Run</strong> <code>pnpm --dir functions test src/github-issues.spec.ts src/common.spec.ts</code>. Expected: FAIL (module not found; <code>getGithubIssuesToken</code> is not exported).</li>
+  <li>- [ ] <strong>Step 3: Implement</strong> the signatures above. <code>fileIssue</code> decides "demo" with <code>isDemoProject(deps.projectId)</code> from <code>common.ts</code>. <code>createGithubIssue</code> passes <code>signal: AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS)</code> and never reads the response body on an error status. In <code>common.ts</code>, <code>getSmtpPassword</code> and <code>getGithubIssuesToken</code> share one private reader (environment variable in the emulator, Secret Manager otherwise); only the new getter trims, and <code>getSmtpPassword</code>'s existing tests still pass unchanged. Add <code>GITHUB_ISSUES_TOKEN=</code> to <code>functions/.env.example</code> with a comment: emulator only, optional, fine-grained token with Issues read and write on this repository, leave empty to have issue submission fail locally instead of creating real issues.</li>
+  <li>- [ ] <strong>Step 4: Run</strong> the two specs again. Expected: PASS. Add <code>'src/github-issues.spec.ts'</code> and <code>'src/common.spec.ts'</code> to the help area's <code>functions</code> list in <code>areas.mjs</code>; <code>pnpm test:area --check</code> exits 0.</li>
+  <li>- [ ] <strong>Step 5: Commit</strong> "Add the server-side GitHub issue module and its token reader".</li>
+</ul>
+
+<h3>Task 2: The <code>submitIssue</code> callable replaces <code>notifyNewIssue</code></h3>
+<p><strong>Files:</strong></p>
+<ul>
+  <li>Create: <code>functions/src/submit-issue.ts</code>, <code>functions/src/submit-issue.spec.ts</code></li>
+  <li>Delete: <code>functions/src/notify-new-issue.spec.ts</code></li>
+  <li>Modify: <code>functions/src/index.ts</code> (remove <code>notifyNewIssue</code> and its comment block, lines 1984-2053; export <code>submitIssue</code>; the mail-queue comment near line 2058; <code>ISSUE_NOTIFY_EMAIL</code> at line 92), <code>functions/src/mail-allowance.ts</code> (comment near line 26), <code>firestore.rules</code>, <code>scripts/test-area/areas.mjs</code></li>
+</ul>
+<p><strong>Interfaces:</strong> consumes <code>fileIssue</code>, <code>neutralizeMentions</code>, <code>CreatedIssue</code>, <code>GithubIssueError</code> (Task 1), <code>getGithubIssuesToken</code> (Task 1), <code>consumeAllowance</code> / <code>refundAllowance</code> (<code>call-allowance.ts</code>), <code>isSingleEmailAddress</code> / <code>MAX_EMAIL_LENGTH</code> / <code>escapeHtml</code> / <code>buildEmailHtml</code> (<code>email-builders.ts</code>). Produces:</p>
+<pre><code>// functions/src/submit-issue.ts
+export const ISSUE_SUBMIT_LIMITS = 'issueSubmitLimits';
+export const ISSUE_SUBMIT_LIMIT_KEY = 'global';
+export const ISSUE_SUBMIT_DAILY_LIMIT = 20;
+export const ISSUE_SUBMIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const ISSUE_SUBMIT_LIMIT_REACHED =
+  'Too many reports have been submitted today. Please try again tomorrow.';
+export const ISSUE_SUBMIT_FAILED =
+  'The issue could not be submitted. Please try again later.';
+export const ISSUE_TITLE_MAX_LENGTH = 200;
+export const ISSUE_BODY_MAX_LENGTH = 2000;
+export const ISSUE_NOTIFY_EMAIL = 'admin@pipsplit.com';
+
+export interface IssueSubmission { title: string; body: string; email: string }
+
+/** Trimmed values, email '' when none. Throws HttpsError invalid-argument. */
+export function parseIssueSubmission(data: unknown): IssueSubmission;
+
+/** Callable 'submitIssue': data { title, body, email? } -> { number, url }. */
+export const submitIssue: CallableFunction&lt;unknown, Promise&lt;CreatedIssue&gt;&gt;;</code></pre>
+<p>Handler order: parse; <code>consumeAllowance</code> (collection <code>ISSUE_SUBMIT_LIMITS</code>, uid <code>ISSUE_SUBMIT_LIMIT_KEY</code>, <code>exhaustedMessage</code> <code>ISSUE_SUBMIT_LIMIT_REACHED</code>); <code>fileIssue({ title: neutralizeMentions(title), body: neutralizeMentions(body) + (email ? '\n\nSubmitted by: ' + email : '') }, { projectId: process.env.GCLOUD_PROJECT, getToken: getGithubIssuesToken })</code>; on its failure <code>refundAllowance</code> with the same <code>nowMs</code>, <code>console.error</code> the error's message, throw <code>HttpsError('unavailable', ISSUE_SUBMIT_FAILED)</code>; queue the mail inside its own <code>try</code> (a failure is logged, not thrown); return the issue. The mail has the subject, text and HTML <code>notifyNewIssue</code> builds today, from the typed title and body, the reporter email, and the issue's own number and URL.</p>
+<ul class="steps">
+  <li>- [ ] <strong>Step 1: Write the failing tests</strong> in <code>submit-issue.spec.ts</code>. Import <code>submitIssue</code> from <code>./index</code>. Mock only <code>fileIssue</code>, keeping the rest of the module:
+<pre><code>const github = vi.hoisted(() =&gt; ({ fileIssue: vi.fn() }));
+vi.mock('./github-issues', async (importOriginal) =&gt; ({
+  ...(await importOriginal&lt;typeof import('./github-issues')&gt;()),
+  fileIssue: github.fileIssue,
+}));</code></pre>
+    <code>beforeEach</code>: <code>github.fileIssue.mockReset()</code>, then resolve <code>{ number: 42, url: 'https://github.com/michaelpipkin/pip-cost-sharing/issues/42' }</code>; delete <code>issueSubmitLimits/global</code> (this file owns that document; spec files run one at a time). Every test uses a <code>uniqueId</code> title and finds its mail by subject, as <code>notify-new-issue.spec.ts</code> does. Carry that file's HTML-escaping and "sections only when given" tests over, adapted to the new input.
+    <ul>
+      <li><code>it.each</code> rejects as <code>invalid-argument</code>, with <code>fileIssue</code> not called and no counter document afterwards: <code>null</code>; <code>'text'</code>; <code>{ body: 'b' }</code>; <code>{ title: 't' }</code>; <code>{ title: '   ', body: 'b' }</code>; <code>{ title: 't', body: ' \n ' }</code>; <code>{ title: 5, body: 'b' }</code>; <code>{ title: 't', body: {} }</code>; a 201-character title; a 2001-character body; <code>email: 'not-an-email'</code>; <code>email: 'a@x.test, b@x.test'</code>; <code>email: 7</code>.</li>
+      <li>Accepts a 200-character title with a 2000-character body.</li>
+      <li>Signed out, <code>{ title: '  ' + title + ' ', body: ' Steps ' }</code>: resolves <code>{ number: 42, url }</code>; <code>fileIssue</code> got <code>{ title, body: 'Steps' }</code> and deps <code>{ projectId: process.env['GCLOUD_PROJECT'], getToken: expect.any(Function) }</code>; one mail to <code>admin@pipsplit.com</code> with subject <code>New PipSplit issue #42: ${title}</code>, text containing <code>Title: ${title}</code> and <code>View it on GitHub: ${url}</code>, HTML containing <code>View Issue #42 on GitHub</code>; the counter document has <code>count: 1</code>.</li>
+      <li>The same call with <code>auth: { uid }</code> also resolves.</li>
+      <li>With <code>email: ' reporter@x.test '</code>: the body given to <code>fileIssue</code> ends with <code>'\n\nSubmitted by: reporter@x.test'</code>; the mail text contains <code>Reported by: reporter@x.test</code>. With <code>email: ''</code>: no <code>Submitted by</code>, no <code>Reported by</code>.</li>
+      <li>Title <code>`@octocat ${id}`</code>, body <code>'cc @org/team'</code>: <code>fileIssue</code> got <code>'@\u200boctocat ' + id</code> and <code>'cc @\u200borg/team'</code>; the mail subject and text carry the text as typed.</li>
+      <li>Extra fields <code>number: 999, url: 'https://evil.test/x'</code>: the mail contains the mocked URL and not <code>evil.test</code>.</li>
+      <li>Counter preset to <code>{ windowStart: Timestamp.now(), count: 20 }</code>: rejects <code>{ code: 'resource-exhausted', message: ISSUE_SUBMIT_LIMIT_REACHED }</code>; <code>fileIssue</code> not called.</li>
+      <li>Counter preset to <code>count: 20</code> with <code>windowStart</code> 25 hours ago: resolves; the counter is <code>count: 1</code>.</li>
+      <li><code>fileIssue</code> rejects once with <code>new GithubIssueError(401, 'HTTP 401')</code>: rejects <code>{ code: 'unavailable', message: ISSUE_SUBMIT_FAILED }</code>; the counter is <code>count: 0</code>; no mail has that title's subject.</li>
+      <li>Mail queue failure (<code>vi.spyOn(CollectionReference.prototype, 'add').mockRejectedValueOnce(new Error('mail down'))</code>, restored in <code>afterEach</code>): still resolves <code>{ number: 42, url }</code>.</li>
+    </ul>
+  </li>
+  <li>- [ ] <strong>Step 2: Run</strong> <code>pnpm --dir functions test src/submit-issue.spec.ts</code>. Expected: FAIL (<code>submitIssue</code> is not exported from <code>./index</code>).</li>
+  <li>- [ ] <strong>Step 3: Implement</strong> <code>submit-issue.ts</code> to the interface and order above, with <code>getFirestore()</code> inside the handler as <code>payment-methods.ts</code> does. Move the "why no sign-in and no App Check" reasoning from the <code>notifyNewIssue</code> comment to the new callable, rewritten for it (the admin email can no longer carry a caller's URL; the daily counter is the spam guard). In <code>index.ts</code>: delete <code>notifyNewIssue</code>, add <code>export { submitIssue } from './submit-issue';</code>, remove <code>ISSUE_NOTIFY_EMAIL</code> and any import it leaves unused, and fix the two comments that name <code>notifyNewIssue</code>. In <code>firestore.rules</code> add, beside <code>paymentLookupLimits</code>, <code>match /issueSubmitLimits/{id} { allow read, write: if false; }</code> with a one-line comment.</li>
+  <li>- [ ] <strong>Step 4: Run</strong> <code>cd functions &amp;&amp; pnpm run build</code> (exit 0), then <code>pnpm --dir functions test src/submit-issue.spec.ts src/github-issues.spec.ts src/common.spec.ts</code>. Expected: PASS. In <code>areas.mjs</code> the help area's <code>functions</code> become <code>'src/submit-issue.spec.ts'</code>, <code>'src/github-issues.spec.ts'</code>, <code>...CALL_ALLOWANCE_FUNCTIONS</code>, <code>'src/email-formatting.spec.ts'</code> and <code>...MAIL_QUEUE_FUNCTIONS</code> (which already holds <code>common.spec.ts</code>; drop Task 1's separate entry). <code>pnpm test:area --check</code> exits 0.</li>
+  <li>- [ ] <strong>Step 5: Commit</strong> "Create Help issues on the server and drop notifyNewIssue".</li>
+</ul>
+
+<h3>Task 3: The Help page calls the callable; the client token is removed</h3>
+<p><strong>Files:</strong></p>
+<ul>
+  <li>Modify: <code>src/app/services/help.service.ts</code>, <code>help.service.interface.ts</code>, <code>help.service.spec.ts</code>; <code>src/app/features/help/help.component.ts</code>, <code>help.component.spec.ts</code>; <code>README.md</code> (the <code>github.config</code> table row, line 15); <code>.gitignore</code> (line 66)</li>
+  <li>Delete: <code>src/app/github.config.example.ts</code>, and the untracked local <code>src/app/github.config.ts</code> (it holds only the revoked token)</li>
+</ul>
+<p><strong>Interfaces:</strong> consumes the callable <code>submitIssue</code> (Task 2) and <code>callableError</code> from <code>@utils/callable-error.util</code>. Produces:</p>
+<pre><code>// help.service.interface.ts (GitHubIssue is removed)
+export interface SubmittedIssue { number: number; url: string }
+export interface IHelpService {
+  submitIssue(title: string, body: string, email?: string): Promise&lt;SubmittedIssue&gt;;
+}</code></pre>
+<ul class="steps">
+  <li>- [ ] <strong>Step 1: Write the failing tests.</strong>
+    <ul>
+      <li><code>help.service.spec.ts</code>: replace both describes and remove the <code>githubConfig</code> import and the token comment. <code>submitIssue('T', 'B', 'user@example.com')</code> calls <code>httpsCallable(mockFunctions, 'submitIssue')</code> and the callable with <code>{ title: 'T', body: 'B', email: 'user@example.com' }</code>, and returns the callable's <code>data</code> (<code>{ number: 42, url: '...' }</code>). Without an email, and with <code>''</code>, the payload is exactly <code>{ title: 'T', body: 'B' }</code>. A callable rejection propagates. <code>globalThis.fetch</code> (spied) is never called.</li>
+      <li><code>help.component.spec.ts</code>: the mock service has only <code>submitIssue</code>. Replace the <code>createIssue</code> and <code>notifyAdminOfIssue</code> tests with: called with <code>('Test Issue', 'Issue body text', '')</code>; with the email field filled, called with <code>('Test Issue', 'Issue body text', 'user@example.com')</code> (the body is no longer suffixed on the client); success shows <code>'Issue submitted. Thank you!'</code>; a rejection of <code>new Error('API error')</code> shows <code>'Error creating issue'</code>; a rejection of <code>Object.assign(new Error('Too many reports have been submitted today. Please try again tomorrow.'), { code: 'functions/resource-exhausted' })</code> shows that message. In the <code>issueForm</code> describe: a 201-character title shows <code>'Maximum 200 characters'</code> in <code>issue-title-error-0</code> and disables Submit; 200 characters does not. Keep the clear-form, loading and <code>expectEnterEndsOnSave</code> tests.</li>
+    </ul>
+  </li>
+  <li>- [ ] <strong>Step 2: Run</strong> <code>pnpm test --include app/services/help.service.spec.ts --include app/features/help/help.component.spec.ts</code>. Expected: FAIL.</li>
+  <li>- [ ] <strong>Step 3: Implement.</strong> <code>HelpService</code> keeps only <code>functions</code> and <code>submitIssue</code>; it sends <code>email</code> only when it is non-empty. <code>HelpComponent.onSubmit</code> makes the one call; on failure it reads <code>callableError(error)</code> and shows the server's message when <code>code === 'functions/resource-exhausted'</code>, otherwise <code>'Error creating issue'</code>; the <code>issue_notify_failed</code> event goes, <code>issue_created</code> and <code>issue_create_failed</code> stay. Add <code>maxLength(p.title, 200, { message: 'Maximum 200 characters' })</code>. Delete the two config files, the README row and the <code>.gitignore</code> line.</li>
+  <li>- [ ] <strong>Step 4: Run</strong> the two specs. Expected: PASS. Then <code>git grep -nE "github_pat|personalAccessToken|github\.config|api\.github\.com" -- src README.md .gitignore</code>. Expected: no output.</li>
+  <li>- [ ] <strong>Step 5: Commit</strong> "Submit Help issues through the submitIssue callable".</li>
+</ul>
+
+<h3>Task 4: Workflows, e2e, and the whole-change check</h3>
+<p><strong>Files:</strong></p>
+<ul>
+  <li>Create: <code>e2e/help/help.spec.ts</code></li>
+  <li>Modify: <code>.github/workflows/firebase-deploy.yml</code> (line 72; lines 135-142), <code>.github/workflows/dependabot-agent.yml</code> (line 116), <code>C:\Users\mpipk\.claude\skills\pip-angular-testing\SKILL.md</code> (one line)</li>
+</ul>
+<ul class="steps">
+  <li>- [ ] <strong>Step 1: Write the e2e test.</strong> <code>test.describe('Help - Report an Issue', { tag: ['@help'] }, ...)</code>, importing from <code>../fixtures</code>, one test, no sign-in: open <code>/help</code>; fill <code>issue-title-input</code> with a unique title (timestamp plus random suffix), <code>issue-email-input</code> with <code>help-reporter@pipsplit.test</code>, <code>issue-body-input</code>; click <code>submit-issue-button</code>; expect the snackbar with <code>Issue submitted. Thank you!</code> and an empty title input; then <code>expect.poll</code> on <code>findMail('admin@pipsplit.com', `New PipSplit issue #0: ${title}`)</code> (from <code>../utils/auth-emulator</code>) until its <code>message.text</code> contains <code>Reported by: help-reporter@pipsplit.test</code>, with a 60 s poll timeout (cold functions). The <code>#0</code> is the demo-project placeholder: the run never reaches GitHub.</li>
+  <li>- [ ] <strong>Step 2: Edit the workflows.</strong> In <code>firebase-deploy.yml</code> remove the checkout step's <code>token: ${{ secrets.PERSONAL_ACCESS_TOKEN }}</code> line (keep <code>fetch-depth: 0</code>) and the whole "Create Github config file" step. In <code>dependabot-agent.yml</code> remove the <code>cp src/app/github.config.example.ts src/app/github.config.ts</code> line. Then <code>git grep -n "PERSONAL_ACCESS_TOKEN\|github.config" -- .github</code>. Expected: no output.</li>
+  <li>- [ ] <strong>Step 3: Note the new e2e test in the skill.</strong> In the "one-shot per seeding" paragraph of <code>SKILL.md</code>, add that the help spec's submit counts against the server's 20-a-day issue limit, so repeating it more than 20 times in one emulator session fails.</li>
+  <li>- [ ] <strong>Step 4: Run</strong> <code>pnpm test:area --check</code> (exit 0), then <code>pnpm test:area help</code> in the background (unit, then functions, then e2e; several minutes). Expected: all three stages pass.</li>
+  <li>- [ ] <strong>Step 5: Build and search the bundle.</strong> <code>ng build</code> (exit 0), then <code>grep -rlE "github_pat|personalAccessToken|api\.github\.com" dist/browser</code>. Expected: no output.</li>
+  <li>- [ ] <strong>Step 6: Commit</strong> "Stop the deploy workflow writing a GitHub token into the build".</li>
+</ul>
+
+<h2>Owner steps (not for the implementer)</h2>
+<ol>
+  <li>Create a fine-grained token: this repository only, Issues read and write.</li>
+  <li>Store it as the Secret Manager secret <code>github-issues-token</code> in project <code>pip-cost-sharing</code>, readable by the Functions run-time service account.</li>
+  <li>Before merging to <code>release</code>: <code>firebase functions:delete notifyNewIssue --project pip-cost-sharing</code>.</li>
+  <li>After the deploy: submit a test report on the live Help page, search the live <code>main-*.js</code> for <code>github_pat</code>, then delete the <code>PERSONAL_ACCESS_TOKEN</code> Actions secret.</li>
+</ol>
+
+</body>
+</html>
