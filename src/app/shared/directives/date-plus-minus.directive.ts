@@ -52,8 +52,10 @@ export class DateShortcutKeysDirective {
   #setValue(date: Date): void {
     if (this.#formField) {
       this.#formField.state().value.set(date);
+      this.#formField.state().markAsDirty();
     } else {
       this.#ngControl?.control?.patchValue(date);
+      this.#ngControl?.control?.markAsDirty();
     }
   }
 }
