@@ -1,0 +1,12 @@
+diff --git a/lib/emulator/downloadableEmulators.js b/lib/emulator/downloadableEmulators.js
+index f6beddb426d160c5c31171177161ee1e49644c17..2fa19453cd19e62e54f3c7ad1711e594fc2d7196 100644
+--- a/lib/emulator/downloadableEmulators.js
++++ b/lib/emulator/downloadableEmulators.js
+@@ -374,6 +374,7 @@ async function _runBinary(emulator, command, extraEnv) {
+             const opts = {
+                 env,
+                 detached: true,
++                windowsHide: true,
+                 stdio: ["ignore", "pipe", "pipe"],
+             };
+             if (command.shell && utils.IS_WINDOWS) {

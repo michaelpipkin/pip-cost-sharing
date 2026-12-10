@@ -26,6 +26,7 @@ allowBuilds:
   lmdb: true
   msgpackr-extract: true
   protobufjs: true
+  re2: true
   sharp: true
   unrs-resolver: true
 minimumReleaseAgeExclude:
@@ -51,3 +52,5 @@ minimumReleaseAgeExclude:
   - '@capacitor/cli@9.0.0'
   - '@capacitor/core@9.0.0'
   - '@capacitor/text-zoom@9.0.2'
+patchedDependencies:
+  firebase-tools: patches/firebase-tools.patch
