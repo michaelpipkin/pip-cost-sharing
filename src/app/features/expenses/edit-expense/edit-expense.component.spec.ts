@@ -509,6 +509,27 @@ describe('EditExpenseComponent', () => {
       expect(getModel().splits[0]!.assignedAmount).toBe('12.00');
     });
 
+    // Regression: the date shortcuts write the model directly, which alone
+    // left the form pristine and Save disabled.
+    it('should enable Save when only the date is changed with a shortcut key', async () => {
+      const save: HTMLButtonElement = fixture.nativeElement.querySelector(
+        '[data-testid="edit-expense-save-button"]'
+      );
+      const dateInput: HTMLInputElement = fixture.nativeElement.querySelector(
+        'input[appdateshortcutkeys]'
+      );
+      const dateBefore = getModel().date;
+      expect(save.disabled).toBe(true);
+
+      dateInput.dispatchEvent(
+        new KeyboardEvent('keydown', { key: '+', bubbles: true, cancelable: true })
+      );
+      await fixture.whenStable();
+
+      expect(getModel().date).not.toEqual(dateBefore);
+      expect(save.disabled).toBe(false);
+    });
+
     it('should flag a zero total and accept a non-zero one', () => {
       const amountErrors = () =>
         (component as any)
