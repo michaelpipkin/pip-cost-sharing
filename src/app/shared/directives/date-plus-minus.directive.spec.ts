@@ -2,8 +2,9 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { form, FormField } from '@angular/forms/signals';
-import { provideNativeDateAdapter } from '@angular/material/core';
+import { DateAdapter, provideNativeDateAdapter } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
+import { CustomDateAdapter } from '@utils/custom-date-adapter.service';
 import { toIsoFormat } from '@utils/date-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DateShortcutKeysDirective } from './date-plus-minus.directive';
@@ -23,7 +24,6 @@ class ControlHostComponent {
 
 @Component({
   imports: [FormField, MatDatepickerModule, DateShortcutKeysDirective],
-  providers: [provideNativeDateAdapter()],
   // A date model needs the datepicker's value accessor, as in the real forms.
   template: `
     <input [formField]="f.date" [matDatepicker]="picker" appDateShortcutKeys />
@@ -39,6 +39,8 @@ interface Harness {
   input: HTMLInputElement;
   /** The Date the directive last wrote to the bound form, or null. */
   value: () => Date | null;
+  /** Whether the bound form counts as changed by the user. */
+  dirty: () => boolean;
   fixture: ComponentFixture<unknown>;
 }
 
@@ -51,6 +53,7 @@ const setupControlHost: Setup = async () => {
     fixture,
     input: fixture.nativeElement.querySelector('input'),
     value: () => fixture.componentInstance.control.value,
+    dirty: () => fixture.componentInstance.control.dirty,
   };
 };
 
@@ -61,6 +64,8 @@ const setupSignalHost: Setup = async () => {
     fixture,
     input: fixture.nativeElement.querySelector('input'),
     value: () => fixture.componentInstance.model().date,
+    // The whole form, not the date field: that is what a Save button reads.
+    dirty: () => fixture.componentInstance.f().dirty(),
   };
 };
 
@@ -83,6 +88,12 @@ describe('DateShortcutKeysDirective', () => {
     beforeEach(async () => {
       await TestBed.configureTestingModule({
         imports: [ControlHostComponent, SignalHostComponent],
+        // The app's own date adapter, wired as in app.config: the directive
+        // reads the typed text through it, as the datepicker does.
+        providers: [
+          provideNativeDateAdapter(),
+          { provide: DateAdapter, useClass: CustomDateAdapter },
+        ],
       }).compileComponents();
       h = await setup();
     });
@@ -165,6 +176,24 @@ describe('DateShortcutKeysDirective', () => {
       expect(h.value()?.getTime()).toBe(new Date(2026, 5, 15).getTime());
     });
 
+    // Regression: the typed text was read with `new Date()`, which takes a
+    // date typed without a year as 2001 and rolls an impossible date over. The
+    // datepicker reads the same text as this year, or as a parse error.
+    it('should take a date typed without a year as the current year', () => {
+      press('+', '6/20');
+      expect(written()).toBe('2026-06-21');
+    });
+
+    it('should take a trailing separator with no year as the current year', () => {
+      press('-', '6/20/');
+      expect(written()).toBe('2026-06-19');
+    });
+
+    it('should give today for an impossible date, not a rolled-over one', () => {
+      press('+', '2/30/2026');
+      expect(written()).toBe('2026-06-15');
+    });
+
     // Shift is not a modifier to ignore: "+" is Shift+"=" on a US keyboard, so
     // the shortcut must still work with it held.
     it('should step forward a day on "+" with shiftKey held', () => {
@@ -190,6 +219,33 @@ describe('DateShortcutKeysDirective', () => {
       const event = press('5', '3/17/2026');
       expect(event.defaultPrevented).toBe(false);
       expect(h.value()).toBeNull();
+    });
+
+    // Regression: a shortcut writes the form's value directly, which alone
+    // leaves the form pristine, so Edit Expense kept Save disabled after a
+    // date changed this way.
+    it.each(['-', '+', 't', 'm', 'y'])(
+      'should mark the form dirty on "%s"',
+      (key) => {
+        expect(h.dirty()).toBe(false);
+        press(key, '3/17/2026');
+        expect(h.dirty()).toBe(true);
+      }
+    );
+
+    it('should mark the form dirty when a shortcut fills an empty input', () => {
+      press('+', '');
+      expect(h.dirty()).toBe(true);
+    });
+
+    it('should leave the form pristine for a key it does not handle', () => {
+      press('5', '3/17/2026');
+      expect(h.dirty()).toBe(false);
+    });
+
+    it('should leave the form pristine for a modified shortcut key', () => {
+      press('t', '3/17/2020', { ctrlKey: true });
+      expect(h.dirty()).toBe(false);
     });
 
     // Regression for B4: a modified key is a browser or OS shortcut (Ctrl+T new
