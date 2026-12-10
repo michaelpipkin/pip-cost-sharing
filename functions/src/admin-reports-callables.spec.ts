@@ -29,6 +29,12 @@ const backfill = (uid: string | null, data: unknown) =>
 const MEMBER_PATH = (n: number) => `groups/g-${n}/members/m-${n}`;
 
 describe('runAdminReport', () => {
+  // At the 256 MiB default, the per-group reports (Overview, Active Groups) ran
+  // out of memory in production.
+  it('is deployed with 512 MiB of memory', () => {
+    expect(runAdminReport.__endpoint.availableMemoryMb).toBe(512);
+  });
+
   it('refuses an unauthenticated call', async () => {
     await expect(runReport(null, { reportId: 'overview' })).rejects.toMatchObject({
       code: 'unauthenticated',

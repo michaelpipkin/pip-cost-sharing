@@ -938,8 +938,10 @@ export async function buildExpenseActivityReport(
 // Callables
 // ---------------------------------------------------------------------------
 
+// The Overview and Active Groups reports query every active group at once, which
+// overruns the default 256 MiB.
 export const runAdminReport = onCall<{ reportId: AdminReportId }>(
-  { ...callableAppCheck, timeoutSeconds: 540 },
+  { memory: '512MiB', timeoutSeconds: 540, ...callableAppCheck },
   async (request) => {
     const uid = assertAdmin(request);
     const reportId = request.data?.reportId;
