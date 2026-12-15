@@ -5,6 +5,7 @@
   "packageManager": "pnpm@12.29.0",
   "scripts": {
     "start": "ng serve --host=127.0.0.1 --port=4200",
+    "install-packages": "pnpm install && pnpm --dir functions install",
     "kill-ports": "pnpx kill-port 4000 && pnpx kill-port 4500 && pnpx kill-port 5000 && pnpx kill-port 8080 && pnpx kill-port 9099 && pnpx kill-port 9150 && pnpx kill-port 9199",
     "kill-test-ports": "node scripts/test-env/kill-test-ports.mjs",
     "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
