@@ -1,19 +1,16 @@
-import { writeFileSync } from 'fs';
-import { join } from 'path';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 // Your production domain
 const BASE_URL = 'https://pipsplit.com';
 
-// Define your public routes here
-// Routes behind auth guards are excluded as they're not accessible to crawlers
+// Prerendered public routes. Keep in sync with app.routes.server.ts and
+// INDEXABLE_ROUTES in page-title-strategy.service.ts. Routes behind auth
+// guards are excluded as they're not accessible to crawlers, and /home is
+// left out because its canonical URL is the root.
 const publicRoutes = [
   {
     path: '',
-    priority: '1.0',
-    changefreq: 'weekly',
-  },
-  {
-    path: 'home',
     priority: '1.0',
     changefreq: 'weekly',
   },
@@ -50,7 +47,7 @@ function generateSitemap() {
   const urls = publicRoutes
     .map(
       (route) => `  <url>
-    <loc>${BASE_URL}/${route.path}</loc>
+    <loc>${BASE_URL}/${route.path ? `${route.path}/` : ''}</loc>
     <lastmod>${lastmod}</lastmod>
     <changefreq>${route.changefreq}</changefreq>
     <priority>${route.priority}</priority>
