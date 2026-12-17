@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { AboutComponent } from '@features/about/about.component';
 import { adminGuard, authGuard, groupGuard } from '@features/auth/guards.guard';
+import { ARTICLE_ROUTES } from '@features/help/articles/article.routes';
 import { HelpComponent } from '@features/help/help.component';
 import { HomeComponent } from '@features/home/home.component';
 
@@ -79,6 +80,7 @@ export const appRoutes: Routes = [
       ogTitle: 'Help Center – PipSplit',
     },
   },
+  ...ARTICLE_ROUTES,
   {
     path: 'about',
     title: 'About Us',

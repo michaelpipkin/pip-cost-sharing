@@ -404,6 +404,24 @@ body.dark-theme {
   height: 3rem;
 }
 
+/* A public help page (features/help/articles): readable line length, and
+   room above a section heading when a #fragment link scrolls to it. */
+.article {
+  p {
+    max-width: 75ch;
+  }
+
+  h2 {
+    margin-top: 1.5rem;
+    scroll-margin-top: 1rem;
+  }
+
+  .article-back-link {
+    display: inline-block;
+    margin: 1rem 0 2rem;
+  }
+}
+
 .header {
   display: flex;
   justify-content: center;
