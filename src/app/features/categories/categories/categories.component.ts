@@ -227,7 +227,7 @@ export class CategoriesComponent {
     const dialogConfig: MatDialogConfig<HelpDialogData> = {
       disableClose: false,
       maxWidth: '80vw',
-      data: { sectionId: 'categories' },
+      data: { sectionId: 'categories', showTopicLink: true },
     };
     this.dialog.open(HelpDialogComponent, dialogConfig);
   }

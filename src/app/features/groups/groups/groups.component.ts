@@ -301,7 +301,7 @@ export class GroupsComponent {
     const dialogConfig: MatDialogConfig<HelpDialogData> = {
       disableClose: false,
       maxWidth: '80vw',
-      data: { sectionId: 'groups' },
+      data: { sectionId: 'groups', showTopicLink: true },
     };
     this.dialog.open(HelpDialogComponent, dialogConfig);
   }

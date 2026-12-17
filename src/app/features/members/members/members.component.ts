@@ -381,7 +381,7 @@ export class MembersComponent {
     const dialogConfig: MatDialogConfig<HelpDialogData> = {
       disableClose: false,
       maxWidth: '80vw',
-      data: { sectionId: 'members' },
+      data: { sectionId: 'members', showTopicLink: true },
     };
     this.dialog.open(HelpDialogComponent, dialogConfig);
   }
