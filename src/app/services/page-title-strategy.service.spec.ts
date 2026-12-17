@@ -102,6 +102,13 @@ describe('PageTitleStrategyService', () => {
       );
     });
 
+    it('does not mark help topic pages noindex', () => {
+      service.updateTitle(fakeRouterState('/expenses'));
+      service.updateTitle(fakeRouterState('/help/settling-up'));
+
+      expect(TestBed.inject(Meta).getTag('name="robots"')).toBeNull();
+    });
+
     it('removes a previous noindex tag on an indexable route', () => {
       service.updateTitle(fakeRouterState('/expenses'));
       service.updateTitle(fakeRouterState('/split'));
@@ -125,6 +132,15 @@ describe('canonicalUrlFor', () => {
   it('maps the root and /home to the root URL', () => {
     expect(canonicalUrlFor('/')).toBe('https://pipsplit.com/');
     expect(canonicalUrlFor('/home')).toBe('https://pipsplit.com/');
+  });
+
+  it('gives help topic pages a trailing-slash canonical', () => {
+    expect(canonicalUrlFor('/help/settling-up')).toBe(
+      'https://pipsplit.com/help/settling-up/'
+    );
+    expect(canonicalUrlFor('/help/troubleshooting')).toBe(
+      'https://pipsplit.com/help/troubleshooting/'
+    );
   });
 
   it('adds a trailing slash to prerendered routes only', () => {

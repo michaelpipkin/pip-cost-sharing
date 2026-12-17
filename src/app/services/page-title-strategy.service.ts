@@ -6,12 +6,15 @@ import {
   RouterStateSnapshot,
   TitleStrategy,
 } from '@angular/router';
+import { articlePath } from '@features/help/articles/article.model';
+import { ARTICLES } from '@features/help/articles/articles';
 import { AnalyticsService } from './analytics.service';
 
 const BASE_URL = 'https://pipsplit.com';
 
-// Prerendered public routes. Keep in sync with app.routes.server.ts and
-// scripts/generate-sitemap.js.
+// Prerendered public routes. Keep in sync with app.routes.server.ts; the help
+// articles come from their list, and scripts/generate-sitemap.js reads the
+// prerendered pages' canonical URLs, so neither needs a hand-kept copy.
 const INDEXABLE_ROUTES = new Set([
   '/',
   '/home',
@@ -20,6 +23,7 @@ const INDEXABLE_ROUTES = new Set([
   '/split',
   '/auth/login',
   '/auth/register',
+  ...ARTICLES.map(articlePath),
 ]);
 
 // Duplicate routes whose canonical URL is another route's.
@@ -65,7 +69,7 @@ export class PageTitleStrategyService extends TitleStrategy {
         'Email Delivery Log',
       ];
       if (!excludedScreens.includes(title)) {
-        this.analytics.logScreenView(title);
+        void this.analytics.logScreenView(title);
       }
     }
 
