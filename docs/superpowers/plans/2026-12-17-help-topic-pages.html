@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help Topic Pages (Release 1) — Implementation Plan</title>
+<style>
+  :root { --fg:#1d1f23; --muted:#5b6170; --bg:#fff; --line:#dde1e8; --accent:#2f5fb3; --note:#f4f6fa; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6e8ec; --muted:#a0a6b3; --bg:#16181c; --line:#2c3038; --accent:#7fa6ee; --note:#1f2228; } }
+  body { font: 16px/1.6 system-ui, sans-serif; color:var(--fg); background:var(--bg); max-width: 900px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.8rem; margin-bottom: .2rem; }
+  h2 { margin-top: 2.2rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+  h3 { margin-top: 1.8rem; }
+  code { font-size: .92em; background: var(--note); padding: 1px 4px; border-radius: 3px; }
+  pre { background: var(--note); padding: 10px 14px; border-radius: 4px; overflow-x: auto; font-size: .88rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+  th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: var(--note); }
+  .box { background: var(--note); border-left: 3px solid var(--accent); padding: 8px 14px; margin: 1rem 0; }
+  li.step { list-style: none; margin-left: -1.2em; }
+  li.step::before { content: "☐ "; }
+</style>
+</head>
+<body>
+
+<h1>Help Topic Pages (Release 1) — Implementation Plan</h1>
+
+<div class="box"><strong>For agentic workers:</strong> REQUIRED SUB-SKILL: use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task by task. Steps are checkboxes (☐) for tracking.</div>
+
+<p><strong>Goal:</strong> replace the Help page's 14 collapsible panels with 7 prerendered, indexable help topic pages and a link hub, keeping the guided tours and the Report an Issue form exactly as they behave today.</p>
+<p><strong>Architecture:</strong> a typed article list (<code>features/help/articles/articles.ts</code>) is the single source for the topic pages. It generates one route per article, the prerender entries, and the indexable set. The sitemap is built from the prerendered output, so no list needs a hand-kept copy. One <code>ArticleComponent</code> renders any article from its route data; topic pages reuse the existing help sections by id, so the help dialogs and the pages read the same text.</p>
+<p><strong>Tech stack:</strong> Angular (standalone, signals, zoneless, <code>@if</code>/<code>@for</code>), Angular SSR static prerender, Vitest via <code>@angular/build:unit-test</code>, Playwright, <code>node:test</code> for scripts.</p>
+<p><strong>Spec:</strong> <code>docs/superpowers/specs/2026-12-17-help-center-and-guides-design.html</code> (approved 2026-12-17). Read it first.</p>
+
+<h2>Global Constraints</h2>
+<ul>
+  <li>Project rules in <code>CLAUDE.md</code>: signals only, no RxJS, no lifecycle hooks (<code>afterNextRender()</code> / <code>effect()</code> in constructors), <code>@if</code>/<code>@for</code>, class-level <code>inject()</code> as <code>protected readonly</code>, shared styles in <code>src/styles.scss</code>, pnpm only.</li>
+  <li>Testing skill <code>pip-angular-testing</code> applies: no <code>vi.mock</code> in app specs; restore every spy; e2e uses seeded data read-only (<code>TOURS.user</code> is read-only), tags on every describe, no sleeps.</li>
+  <li>No change to the guided tours: the ? icon starts the tour, "Read full help" on its last step opens <code>HelpDialogComponent</code>. Tour files and <code>GuidedTourService</code> are not edited.</li>
+  <li>Help-section text in <code>HelpContentService</code> is not rewritten.</li>
+  <li>The Report an Issue form keeps its behaviour and every test id (<code>report-issue-container</code>, <code>report-issue-title</code>, <code>report-issue-form</code>, <code>issue-title-input</code>, <code>issue-email-input</code>, <code>issue-body-input</code>, <code>issue-*-error-N</code>, <code>submit-issue-button</code>, <code>clear-issue-button</code>).</li>
+  <li>The dialog's topic link appears only when the caller passes <code>showTopicLink: true</code>; default off. Callers that pass it: groups, members, categories, expenses, memorized, summary, history, history-detail. Never: add-expense, edit-expense, scan-receipt, rental, add-memorized, edit-memorized, split.</li>
+  <li>No Guides heading on the hub in this release (it renders only when at least one <code>kind: 'guide'</code> article exists).</li>
+  <li>Canonical URLs of indexable routes end in <code>/</code> (<code>canonicalUrlFor</code>, already on <code>dev</code>, uncommitted at plan time).</li>
+</ul>
+
+<h2>Deviations from the spec (decided while planning)</h2>
+<ul>
+  <li><strong>Routes:</strong> one explicit route per article (<code>help/getting-started</code>, ...) generated from the list, instead of <code>help/:slug</code> with <code>getPrerenderParams</code>. Each article becomes a separate route, so the existing <code>title</code>/<code>data.description</code>/<code>data.ogTitle</code> handling in <code>PageTitleStrategyService</code> works unchanged, no RxJS or param tracking is needed, and moving between two articles always creates a fresh component.</li>
+  <li><strong>Anchor scrolling:</strong> the app scrolls inside <code>#outlet</code> (<code>styles.scss</code> <code>#outlet { overflow-y: auto }</code>), not the window, so the router's <code>withInMemoryScrolling</code> would do nothing. <code>ArticleComponent</code> scrolls its own fragment into view after first render.</li>
+  <li><strong>Sitemap:</strong> built by walking <code>dist/browser</code> for prerendered <code>index.html</code> files and keeping a page only when its canonical URL is its own URL (this drops <code>/home</code> automatically). <code>priority</code>/<code>changefreq</code> are dropped; Google ignores both.</li>
+  <li><strong>Headings:</strong> article title in <code>&lt;h1&gt;</code>, sections in <code>&lt;h2 [id]&gt;</code>, styled to the sizes the Help page uses today.</li>
+</ul>
+
+<h2>Review Focus</h2>
+<ol>
+  <li>A full page load of <code>/help/settling-up/#history</code> (shared link, Reddit reply) should land scrolled to the History section, even though the app re-renders the prerendered page. Pinned by e2e test "should scroll a deep link to its section" (Task 6).</li>
+  <li>Hub → topic → browser Back → a different topic should show the second topic's content, not the first's. Pinned by e2e test "should show the right topic after going back and choosing another" (Task 6).</li>
+  <li>A mistyped or old URL like <code>/help/nope</code> should land on the Help hub, not the home page. Pinned by unit test "redirects an unknown help path to the hub" (Task 2).</li>
+  <li>Following the dialog's topic link should leave no dialog or tour overlay on top of the topic page. Pinned by the e2e dialog-link test asserting <code>mat-dialog-container</code> count 0 (Task 6).</li>
+  <li>Removing or renaming a help section must not leave a topic page silently missing it, and a new section must not be left off every topic. Pinned by the article-list tests in Task 1.</li>
+</ol>
+
+<h2>File map</h2>
+<table>
+  <tr><th>File</th><th>Responsibility</th></tr>
+  <tr><td><code>src/app/features/help/articles/article.model.ts</code> (new)</td><td><code>Article</code>, <code>ArticleBlock</code> types; <code>articlePath()</code></td></tr>
+  <tr><td><code>src/app/features/help/articles/articles.ts</code> (new)</td><td><code>ARTICLES</code> data (7 topics, 0 guides), <code>topicForSection()</code></td></tr>
+  <tr><td><code>src/app/features/help/articles/article.routes.ts</code> (new)</td><td><code>ARTICLE_ROUTES</code> generated from <code>ARTICLES</code>, plus the <code>help/**</code> redirect</td></tr>
+  <tr><td><code>src/app/features/help/articles/article.component.{ts,html,scss}</code> (new)</td><td>Renders one article; scrolls to the fragment</td></tr>
+  <tr><td><code>src/app/features/help/report-issue/report-issue.component.{ts,html,scss}</code> (new)</td><td>The Report an Issue form, moved out of <code>HelpComponent</code></td></tr>
+  <tr><td><code>src/app/features/help/help.component.*</code></td><td>Becomes the hub: topic links, optional Guides list, <code>&lt;app-report-issue /&gt;</code></td></tr>
+  <tr><td><code>src/app/features/help/help-dialog/help-dialog.component.*</code></td><td>Optional topic link</td></tr>
+  <tr><td><code>src/app/app.routes.ts</code>, <code>src/app/app.routes.server.ts</code></td><td>Spread article routes / prerender entries</td></tr>
+  <tr><td><code>src/app/services/page-title-strategy.service.ts</code></td><td>Article paths become indexable</td></tr>
+  <tr><td><code>src/app/constants/routes.constants.ts</code></td><td><code>ROUTE_PATHS.HELP_TROUBLESHOOTING</code></td></tr>
+  <tr><td><code>src/app/shared/components/app-check-error-dialog/*</code></td><td>Navigates to the troubleshooting topic</td></tr>
+  <tr><td><code>scripts/generate-sitemap.js</code>, <code>scripts/generate-sitemap.test.mjs</code> (new)</td><td>Sitemap from prerendered output</td></tr>
+  <tr><td>8 list-screen components</td><td>Pass <code>showTopicLink: true</code></td></tr>
+  <tr><td><code>e2e/help/help-topics.spec.ts</code> (new)</td><td>Hub, topic, deep-link, troubleshooting and dialog-link journeys</td></tr>
+  <tr><td><code>scripts/test-area/areas.mjs</code></td><td><code>shell</code> also runs <code>features/help/articles</code> specs</td></tr>
+  <tr><td><code>src/styles.scss</code></td><td><code>.article</code> and <code>.link-list</code> shared styles</td></tr>
+</table>
+
+<h2>Task 0: Commit the trailing-slash fix on its own</h2>
+<p>The canonical/sitemap trailing-slash change (<code>page-title-strategy.service.ts</code> and its spec, <code>scripts/generate-sitemap.js</code>) is already verified (<code>pnpm test:area shell</code> passed 2026-12-17) but uncommitted. Commit it first so this feature's diff stays separate. Also commit the design doc and this plan.</p>
+<ol>
+  <li class="step">Run <code>git status</code>; expect exactly those three files plus the two docs.</li>
+  <li class="step">Commit: <code>fix(seo): trailing-slash canonical and sitemap URLs; /home canonical to root</code>, then the docs in a second commit <code>docs: help topic pages design and plan [no-deploy]</code>.</li>
+</ol>
+
+<h2>Task 1: Article model and topic list</h2>
+<p><strong>Files:</strong> create <code>features/help/articles/article.model.ts</code>, <code>articles.ts</code>, <code>articles.spec.ts</code>.</p>
+<p><strong>Interfaces (produces):</strong></p>
+<pre>export type ArticleKind = 'guide' | 'topic';
+export type ArticleBlock =
+  | { type: 'paragraph'; text: string }
+  | { type: 'helpSection'; sectionId: string }
+  | { type: 'reportIssue' };
+export interface Article {
+  kind: ArticleKind;
+  slug: string;          // 'settling-up'
+  title: string;         // page &lt;h1&gt; and route title
+  summary: string;       // one line under the hub link
+  description: string;   // meta description
+  ogTitle?: string;
+  blocks: ArticleBlock[];
+}
+export function articlePath(article: Article): string;
+  // topic -&gt; '/help/&lt;slug&gt;', guide -&gt; '/guides/&lt;slug&gt;' (router form, no trailing slash)
+export const ARTICLES: readonly Article[];
+export function topicForSection(sectionId: string): Article | undefined;
+  // the topic whose blocks include { type: 'helpSection', sectionId }</pre>
+<p><strong>Content</strong> (exact copy; each topic's blocks are one <code>paragraph</code> with the intro, then its <code>helpSection</code> blocks in order; troubleshooting ends with <code>{ type: 'reportIssue' }</code>):</p>
+<table>
+  <tr><th>slug / title</th><th>sections</th><th>summary</th><th>description</th><th>intro paragraph</th></tr>
+  <tr><td><code>getting-started</code><br>Getting started: groups, members &amp; categories</td><td>groups, members, categories</td><td>Create a group, add the people you share costs with, and set up categories.</td><td>How to set up PipSplit: create a group, add and invite members, and organize expenses with categories.</td><td>Everything in PipSplit happens inside a group. Here's how to create one, add the people you share costs with, and set up categories to keep expenses organized.</td></tr>
+  <tr><td><code>adding-expenses</code><br>Adding expenses</td><td>expenses, add-edit-expenses, scan-receipt</td><td>Record shared expenses, split them evenly or unevenly, and create them from a receipt photo.</td><td>How to add, edit and split shared expenses in PipSplit, by amount, percentage or shares, including creating an expense from a receipt.</td><td>Expenses are the heart of PipSplit. This page covers the expense list, adding and editing an expense, and creating one straight from a photo of a receipt.</td></tr>
+  <tr><td><code>recurring-expenses</code><br>Recurring expenses</td><td>memorized-expenses, add-edit-memorized</td><td>Save bills you enter often, like rent or utilities, and add them again in a couple of taps.</td><td>How to use memorized expenses in PipSplit to save recurring bills like rent and utilities and add them again quickly.</td><td>If you split the same bills every month, memorized expenses save you from typing them in again. Here's how to save one, use it, and keep it up to date.</td></tr>
+  <tr><td><code>vacation-rentals</code><br>Vacation rentals</td><td>vacation-rental</td><td>Split a rental fairly when guests stay different nights or in different rooms.</td><td>How to split a vacation rental in PipSplit by nights and rooms, so each guest pays for the nights they stayed.</td><td>When not everyone stays the same nights, an even split isn't fair. PipSplit's vacation rental tool splits the cost by who stayed which nights, and in which room.</td></tr>
+  <tr><td><code>settling-up</code><br>Settling up</td><td>summary, history, history-detail</td><td>See who owes whom, record payments, and look back at past payments.</td><td>How to settle up in PipSplit: see who owes whom in the summary, record payments, and review payment history.</td><td>Once expenses are in, PipSplit works out who owes whom. This page covers the summary, recording payments, and looking back at past payments.</td></tr>
+  <tr><td><code>quick-split</code><br>Quick split, no account needed</td><td>split</td><td>Split a single bill right now, without signing up.</td><td>How to use PipSplit's free split calculator to divide one bill by amount, percentage or shares, with no account needed.</td><td>Need to split one bill, like a dinner check, without setting up a group? The split calculator works without an account.</td></tr>
+  <tr><td><code>troubleshooting</code><br>Troubleshooting</td><td>cant-verify-device, then <code>reportIssue</code></td><td>What to do if PipSplit can't verify your device, and how to report a problem.</td><td>Fixes for common PipSplit problems, including the "can't verify your device" message, and how to report an issue.</td><td>Having trouble? Start here. If your problem isn't covered, use the form at the bottom of this page to let us know.</td></tr>
+</table>
+<p>Every topic's <code>ogTitle</code> is <code>`${title} – PipSplit Help`</code>.</p>
+<ol>
+  <li class="step">Write <code>articles.spec.ts</code> with these tests (use the real <code>HelpContentService</code> via <code>TestBed.inject</code>):
+    <ul>
+      <li><code>every helpSection block names an existing section</code>: for each block, <code>getHelpSection(id)</code> is defined.</li>
+      <li><code>every help section belongs to exactly one topic</code>: the multiset of section ids across topics equals <code>getAllHelpSections().map(s =&gt; s.id)</code> with no duplicates.</li>
+      <li><code>slugs are unique per kind</code>, and <code>every slug is kebab-case</code> (<code>/^[a-z0-9]+(-[a-z0-9]+)*$/</code>).</li>
+      <li><code>lists the seven topics in hub order</code>: slugs equal <code>['getting-started','adding-expenses','recurring-expenses','vacation-rentals','settling-up','quick-split','troubleshooting']</code>, and there are no guides.</li>
+      <li><code>articlePath</code>: <code>'/help/settling-up'</code> for a topic, <code>'/guides/x'</code> for a guide.</li>
+      <li><code>topicForSection</code>: <code>'history'</code> → <code>settling-up</code>; <code>'scan-receipt'</code> → <code>adding-expenses</code>; <code>'nope'</code> → <code>undefined</code>.</li>
+      <li><code>troubleshooting ends with the report form</code>: its last block is <code>{ type: 'reportIssue' }</code>.</li>
+    </ul></li>
+  <li class="step">Run <code>pnpm test --include app/features/help/articles/articles.spec.ts</code>; expect failure (module not found).</li>
+  <li class="step">Implement <code>article.model.ts</code> and <code>articles.ts</code> with the content above. <code>articles.ts</code> must import nothing from Angular DI (it is imported by the server routes and the title strategy).</li>
+  <li class="step">Run the spec; expect PASS.</li>
+  <li class="step">Commit: <code>feat(help): article model and help topic list</code>.</li>
+</ol>
+
+<h2>Task 2: Article page and routes</h2>
+<p><strong>Files:</strong> create <code>articles/article.component.{ts,html,scss,spec.ts}</code>, <code>articles/article.routes.ts</code>, <code>articles/article.routes.spec.ts</code>; modify <code>src/app/app.routes.ts</code>, <code>src/styles.scss</code>.</p>
+<p><strong>Interfaces:</strong> consumes <code>Article</code>, <code>ARTICLES</code>, <code>articlePath</code> (Task 1). Produces <code>ARTICLE_ROUTES: Routes</code> and <code>ArticleComponent</code> (selector <code>app-article</code>), reading <code>route.snapshot.data['article'] as Article</code>. The <code>reportIssue</code> block renders a placeholder until Task 4 (render nothing for it in this task).</p>
+<p><code>ARTICLE_ROUTES</code> = for each article <code>{ path: articlePath(a).slice(1), title: a.title, loadComponent: () =&gt; import('./article.component').then(m =&gt; m.ArticleComponent), data: { article: a, description: a.description, ogTitle: a.ogTitle } }</code>, then <code>{ path: 'help/**', redirectTo: 'help' }</code>. Spread it into <code>appRoutes</code> directly after the <code>help</code> route (before the final <code>**</code>).</p>
+<p>Template: root <code>&lt;article class="container article" data-testid="article"&gt;</code>; <code>&lt;h1 data-testid="article-title"&gt;</code>; paragraph blocks as <code>&lt;p&gt;</code>; each <code>helpSection</code> as <code>&lt;section [attr.data-testid]="'article-section-' + id"&gt;&lt;h2 [id]="id"&gt;{{ section.title }}&lt;/h2&gt;</code> plus its paragraphs (skip a missing section); a back link <code>&lt;a routerLink="/help" data-testid="article-back-link"&gt;All help topics&lt;/a&gt;</code>. Text by interpolation only. Styles: add <code>.article</code> to <code>src/styles.scss</code> with <code>h1</code> sized like the Help page's <code>h3</code> title and <code>h2</code> like its <code>h5</code> panel titles, readable line length (<code>max-width: 75ch</code>), and <code>scroll-margin-top</code> on <code>h2</code>.</p>
+<p>Scrolling: in the constructor, <code>afterNextRender(() =&gt; { const f = this.route.snapshot.fragment; if (f) this.document.getElementById(f)?.scrollIntoView({ block: 'start' }); })</code>.</p>
+<ol>
+  <li class="step">Write <code>article.routes.spec.ts</code>: <code>creates one route per article with its title and description</code> (path <code>help/settling-up</code>, <code>title</code> 'Settling up', <code>data.description</code> equals the article's); <code>redirects an unknown help path to the hub</code> (use <code>RouterTestingHarness</code> with <code>provideRouter([{ path: 'help', component: Stub }, ...ARTICLE_ROUTES])</code>, navigate to <code>/help/nope</code>, expect <code>router.url === '/help'</code>).</li>
+  <li class="step">Write <code>article.component.spec.ts</code> (provide <code>ActivatedRoute</code> with <code>snapshot: { data: { article }, fragment }</code>): <code>renders the title in an h1</code>; <code>renders each help section under an h2 with the section id</code> (settling-up: ids <code>summary</code>, <code>history</code>, <code>history-detail</code> in order, paragraph count equals the section's content length); <code>renders the intro paragraph</code>; <code>skips a helpSection block whose section does not exist</code>; <code>links back to the hub</code>; <code>scrolls the fragment's section into view</code> (spy <code>vi.spyOn(document, 'getElementById').mockReturnValue({ scrollIntoView } as any)</code> with fragment <code>'history'</code>; expect <code>scrollIntoView</code> called with <code>{ block: 'start' }</code> after <code>fixture.whenStable()</code>); <code>does not scroll without a fragment</code>.</li>
+  <li class="step">Run both specs; expect FAIL.</li>
+  <li class="step">Implement the component, routes and styles; wire <code>app.routes.ts</code>.</li>
+  <li class="step">Run both specs and <code>pnpm test --include app/app.routes</code> if a routes spec exists; expect PASS.</li>
+  <li class="step">Commit: <code>feat(help): article page and generated topic routes</code>.</li>
+</ol>
+
+<h2>Task 3: Prerender, indexing and sitemap</h2>
+<p><strong>Files:</strong> modify <code>app.routes.server.ts</code>, <code>services/page-title-strategy.service.ts</code> (+ spec), <code>scripts/generate-sitemap.js</code>; create <code>scripts/generate-sitemap.test.mjs</code>; modify <code>scripts/test-area/areas.mjs</code>.</p>
+<p><strong>Interfaces:</strong> consumes <code>ARTICLES</code>, <code>articlePath</code>. Produces, exported from <code>generate-sitemap.js</code>: <code>collectSitemapUrls(outputDir: string, baseUrl: string): string[]</code> and <code>buildSitemap(urls: string[], lastmod: string): string</code>. The script's side effects (writing <code>sitemap.xml</code> and <code>robots.txt</code>) run only when executed directly (<code>import.meta.url === pathToFileURL(process.argv[1]).href</code>).</p>
+<ul>
+  <li><code>app.routes.server.ts</code>: add <code>...ARTICLES.map(a =&gt; ({ path: articlePath(a).slice(1), renderMode: RenderMode.Prerender }))</code> before the <code>**</code> entry.</li>
+  <li><code>INDEXABLE_ROUTES</code>: add <code>...ARTICLES.map(articlePath)</code>; update its comment (the sitemap is no longer a hand list).</li>
+  <li><code>collectSitemapUrls</code>: walk <code>outputDir</code> for files named <code>index.html</code>; a file at <code>&lt;rel&gt;/index.html</code> has own URL <code>`${baseUrl}/${rel}/`</code> (root: <code>`${baseUrl}/`</code>); read its <code>&lt;link rel="canonical" href="..."&gt;</code>; keep the own URL only when the canonical equals it. Then add <code>`${baseUrl}/privacy-policy.html`</code> when that file exists. Return sorted with the root first. <code>buildSitemap</code> emits <code>&lt;url&gt;&lt;loc&gt;</code> + <code>&lt;lastmod&gt;</code> only. Keep <code>robots.txt</code> generation as it is.</li>
+</ul>
+<ol>
+  <li class="step">Add to <code>page-title-strategy.service.spec.ts</code>: <code>gives article pages a trailing-slash canonical</code> (<code>canonicalUrlFor('/help/settling-up')</code> → <code>'https://pipsplit.com/help/settling-up/'</code>) and <code>does not mark article pages noindex</code>.</li>
+  <li class="step">Write <code>generate-sitemap.test.mjs</code> (node:test, temp dir via <code>fs.mkdtempSync</code>): <code>keeps pages whose canonical is their own URL</code> (root, <code>help/</code>, <code>help/settling-up/</code>); <code>drops a page whose canonical points elsewhere</code> (<code>home/index.html</code> with canonical <code>https://pipsplit.com/</code>); <code>drops a page with no canonical</code>; <code>ignores index.csr.html</code>; <code>adds privacy-policy.html when present</code>; <code>buildSitemap writes one url element per URL with lastmod</code>.</li>
+  <li class="step">Run <code>pnpm test --include app/services/page-title-strategy.service.spec.ts</code> and <code>node --test scripts/generate-sitemap.test.mjs</code>; expect FAIL.</li>
+  <li class="step">Implement. In <code>areas.mjs</code> add <code>`${FEATURES}/help/articles`</code> to the <code>shell</code> area's unit list (the title strategy now imports it).</li>
+  <li class="step">Run both again, plus <code>pnpm test:scripts</code> and <code>pnpm test:area --check</code>; expect PASS.</li>
+  <li class="step">Build check: <code>ng build</code> then <code>node scripts/generate-sitemap.js</code>. Expect "Prerendered 14 static routes"; each <code>dist/browser/help/&lt;slug&gt;/index.html</code> has exactly one canonical, <code>https://pipsplit.com/help/&lt;slug&gt;/</code>; <code>sitemap.xml</code> lists exactly 14 URLs: <code>/</code>, <code>/about/</code>, <code>/auth/login/</code>, <code>/auth/register/</code>, <code>/help/</code>, the 7 topics, <code>/privacy-policy.html</code>, <code>/split/</code>, and not <code>/home/</code>.</li>
+  <li class="step">Commit: <code>feat(seo): prerender and index help topics; sitemap from prerendered pages</code>.</li>
+</ol>
+
+<h2>Task 4: Shared Report an Issue form, the hub, and troubleshooting</h2>
+<p><strong>Files:</strong> create <code>features/help/report-issue/report-issue.component.{ts,html,scss,spec.ts}</code>; modify <code>help.component.{ts,html,scss,spec.ts}</code>, <code>articles/article.component.{ts,html}</code> (+ spec), <code>constants/routes.constants.ts</code>, <code>app-check-error-dialog.component.ts</code> (+ spec), <code>app.routes.ts</code> (help description), <code>src/styles.scss</code>.</p>
+<p><strong>Interfaces:</strong> produces <code>ReportIssueComponent</code> (selector <code>app-report-issue</code>, no inputs) and <code>ROUTE_PATHS.HELP_TROUBLESHOOTING = '/help/troubleshooting'</code>.</p>
+<ul>
+  <li>Move the form wholesale: <code>IssueForm</code>, <code>issueModel</code>, <code>hasFormContent</code>, <code>issueForm</code>, <code>clearForm()</code>, <code>onSubmit()</code>, its injections, the <code>report-issue-container</code> markup and the <code>.issue-container</code>/<code>.issue-form</code>/<code>.buttons</code> styles. Move the matching <code>describe('issueForm' | 'clearForm' | 'onSubmit')</code> blocks and the Enter-order test from <code>help.component.spec.ts</code> to <code>report-issue.component.spec.ts</code> unchanged except for the fixture type.</li>
+  <li>Hub (<code>HelpComponent</code>): heading <code>&lt;h1 data-testid="help-page-title"&gt;Help&lt;/h1&gt;</code>; <code>@if (guides().length)</code> a "Guides" <code>&lt;h2&gt;</code> and list; "Using PipSplit" <code>&lt;h2&gt;</code> and a <code>&lt;ul class="link-list" data-testid="help-topic-list"&gt;</code> of <code>&lt;a [routerLink]="path" [attr.data-testid]="'help-topic-link-' + slug"&gt;{{ title }}&lt;/a&gt;</code> each followed by its summary; then <code>&lt;app-report-issue /&gt;</code>. Drop <code>MatExpansionModule</code> and the <code>HelpContentService</code> injection. <code>.link-list</code> goes in <code>src/styles.scss</code>.</li>
+  <li><code>ArticleComponent</code>: the <code>reportIssue</code> block renders <code>&lt;app-report-issue /&gt;</code>.</li>
+  <li><code>AppCheckErrorDialogComponent.goToHelp()</code> navigates to <code>ROUTE_PATHS.HELP_TROUBLESHOOTING</code>; rewrite its comment to say the troubleshooting topic carries both the explanation and the form.</li>
+  <li><code>help</code> route description: <code>Answers to common questions about PipSplit: setting up groups, adding and splitting expenses, recurring bills, vacation rentals and settling up.</code></li>
+</ul>
+<ol>
+  <li class="step">Write the failing tests: <code>help.component.spec.ts</code> → <code>lists every topic in order with its summary</code> (7 links, hrefs <code>/help/getting-started</code> … <code>/help/troubleshooting</code>), <code>hides the Guides heading when there are no guides</code>, <code>shows the Report an Issue form</code> (<code>report-issue-form</code> present); <code>article.component.spec.ts</code> → <code>renders the report form for a reportIssue block, after the sections</code>; <code>app-check-error-dialog.component.spec.ts</code> → update the navigation expectation to <code>'/help/troubleshooting'</code>.</li>
+  <li class="step">Run <code>pnpm test --include app/features/help</code> and the app-check dialog spec; expect the new tests to FAIL and the moved ones to fail on the missing component.</li>
+  <li class="step">Implement.</li>
+  <li class="step">Run the same specs; expect PASS. Run <code>pnpm test:area --check</code>.</li>
+  <li class="step">Commit: <code>feat(help): help hub, shared report form, troubleshooting topic</code>.</li>
+</ol>
+
+<h2>Task 5: Topic link in the help dialog</h2>
+<p><strong>Files:</strong> modify <code>help-dialog.component.{ts,html,spec.ts}</code> and the <code>showHelp()</code> of: <code>groups/groups</code>, <code>members/members</code>, <code>categories/categories</code>, <code>expenses/expenses</code>, <code>memorized/memorized</code>, <code>summary/summary</code>, <code>history/history</code>, <code>history/history-detail</code> (each <code>*.component.ts</code>, and its spec only where it asserts the dialog data).</p>
+<p><strong>Interfaces:</strong> consumes <code>topicForSection</code>, <code>articlePath</code>. <code>HelpDialogData</code> gains <code>showTopicLink?: boolean</code>. The dialog exposes <code>topicPath: string | undefined</code> (set in the constructor: the topic's path when <code>showTopicLink</code> is true and a topic exists, else undefined).</p>
+<p>Template, after the content: <code>@if (topicPath)</code> an <code>&lt;mat-dialog-actions&gt;</code> with <code>&lt;a mat-button [routerLink]="topicPath" [fragment]="data.sectionId" mat-dialog-close data-testid="help-dialog-topic-link"&gt;Open this topic on the Help page&lt;/a&gt;</code>.</p>
+<ol>
+  <li class="step">Write failing dialog tests: <code>shows no topic link by default</code>; <code>links to the section on its topic page when showTopicLink is set</code> (sectionId <code>'history'</code> → <code>href</code> ends <code>/help/settling-up#history</code>); <code>shows no link when the section has no topic</code>; <code>closes the dialog when the link is followed</code> (the link carries <code>MatDialogClose</code>, read via <code>injector.get(MatDialogClose, null)</code>).</li>
+  <li class="step">Run <code>pnpm test --include app/features/help/help-dialog</code>; expect FAIL.</li>
+  <li class="step">Implement the dialog; add <code>showTopicLink: true</code> to the eight listed callers and to nothing else. Update any of their specs that assert the exact dialog data.</li>
+  <li class="step">Run <code>pnpm test</code> (the whole app unit suite, since eight areas changed); expect PASS with only the known expected failures.</li>
+  <li class="step">Commit: <code>feat(help): link list-screen help dialogs to their topic page</code>.</li>
+</ol>
+
+<h2>Task 6: End-to-end journeys and full verification</h2>
+<p><strong>Files:</strong> create <code>e2e/help/help-topics.spec.ts</code>.</p>
+<p>Describe tagged <code>['@help']</code>; the signed-in test adds <code>{ tag: ['@members'] }</code> and the split test <code>{ tag: ['@split'] }</code>. Header comment: public pages need no dataset; the dialog test signs in as <code>TOURS.user</code> read-only, as <code>e2e/tours/tours.spec.ts</code> does.</p>
+<ul>
+  <li><code>should open a topic from the hub</code>: <code>/help</code>, no Guides heading, click <code>help-topic-link-settling-up</code>, URL <code>/help/settling-up</code>, <code>article-title</code> "Settling up", page title "PipSplit | Settling up", sections <code>summary</code>, <code>history</code>, <code>history-detail</code> visible.</li>
+  <li><code>should show the right topic after going back and choosing another</code>: hub → settling-up → <code>page.goBack()</code> → click <code>help-topic-link-recurring-expenses</code> → <code>article-title</code> "Recurring expenses" and section <code>memorized-expenses</code> visible, <code>history</code> absent.</li>
+  <li><code>should scroll a deep link to its section</code>: <code>page.goto('/help/settling-up/#history')</code>, expect <code>#history</code> <code>toBeInViewport()</code>.</li>
+  <li><code>should show the report form on the troubleshooting topic</code>: <code>/help/troubleshooting/</code>, the <code>cant-verify-device</code> section and <code>report-issue-form</code> visible, form below the section (compare bounding boxes). Do not submit (the daily submission limit).</li>
+  <li><code>should open the topic from a list screen's full help</code> (<code>@members</code>): <code>signInAs(page, TOURS.user)</code>, <code>MembersPage.goto()</code>, <code>TourCard.start(members.helpButton)</code>, <code>walkToEnd()</code>, click <code>fullHelpButton</code>, click <code>help-dialog-topic-link</code>; expect URL <code>/help/getting-started#members</code>, <code>mat-dialog-container</code> count 0, tour title hidden, <code>#members</code> in viewport.</li>
+  <li><code>should not link a form screen's full help to the topic page</code> (<code>@split</code>): signed out, <code>/split</code>, start the tour from <code>split-help-button</code>, walk to end, Read full help; dialog title visible and <code>help-dialog-topic-link</code> count 0.</li>
+</ul>
+<ol>
+  <li class="step">Write the spec.</li>
+  <li class="step">Run <code>pnpm test:area --check</code>; expect PASS.</li>
+  <li class="step">Run <code>pnpm test:area help shell</code> in the background (unit, functions and e2e on the test emulators); expect every step PASS, including <code>e2e/help/help.spec.ts</code> and <code>e2e/tours/tours.spec.ts</code> unchanged.</li>
+  <li class="step">Run <code>pnpm test:area members split</code> for the two extra tags; expect PASS.</li>
+  <li class="step">Run <code>ng build</code>; expect no errors (the project has no lint script).</li>
+  <li class="step">Commit: <code>test(help): e2e journeys for help topics and dialog links</code>.</li>
+</ol>
+
+<h2>After release 1 (not in this plan)</h2>
+<p>Release 2 adds the three guides: new block types (example table, image, call to action, related links), the content, the Guides section on the hub, and an updated <code>/help</code> description. Its copy is drafted for the owner's review first.</p>
+
+</body>
+</html>
