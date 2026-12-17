@@ -67,6 +67,7 @@ export const ROUTE_PATHS = {
   // Other routes
   SPLIT: `/${ROUTES.SPLIT}`,
   HELP: `/${ROUTES.HELP}`,
+  HELP_TROUBLESHOOTING: `/${ROUTES.HELP}/troubleshooting`,
   ABOUT: `/${ROUTES.ABOUT}`,
   HOME: `/${ROUTES.HOME}`,
 } as const;

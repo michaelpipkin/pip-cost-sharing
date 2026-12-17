@@ -76,7 +76,7 @@ export const appRoutes: Routes = [
     component: HelpComponent,
     data: {
       description:
-        'Get answers to common questions about PipSplit. Learn how to create groups, add expenses, split costs, and track who owes what.',
+        'Answers to common questions about PipSplit: setting up groups, adding and splitting expenses, recurring bills, vacation rentals and settling up.',
       ogTitle: 'Help Center – PipSplit',
     },
   },

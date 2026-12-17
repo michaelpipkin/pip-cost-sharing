@@ -422,6 +422,27 @@ body.dark-theme {
   }
 }
 
+/* A list of page links, each with a one-line summary under it (Help page). */
+.link-list {
+  list-style: none;
+  padding-left: 0;
+  margin-bottom: 1.5rem;
+
+  li {
+    margin-bottom: 0.75rem;
+  }
+
+  a {
+    font-weight: 600;
+  }
+
+  .link-list-summary {
+    display: block;
+    color: tokens.color('on-surface');
+    opacity: 0.8;
+  }
+}
+
 .header {
   display: flex;
   justify-content: center;

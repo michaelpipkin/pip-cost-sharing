@@ -1,0 +1,78 @@
+<div class="issue-container" data-testid="report-issue-container">
+  <h2 class="h5" data-testid="report-issue-title">Report an Issue</h2>
+  <form
+    class="issue-form"
+    data-testid="report-issue-form"
+    aria-label="Report an issue form"
+    (submit)="$event.preventDefault()"
+  >
+    <mat-form-field appearance="fill" subscriptSizing="dynamic">
+      <mat-label>Title</mat-label>
+      <input
+        matInput
+        [formField]="issueForm.title"
+        data-testid="issue-title-input"
+      />
+      @for (error of issueForm.title().errors(); track error.kind; let i = $index) {
+        <mat-error [attr.data-testid]="'issue-title-error-' + i">
+          {{ error.message }}
+        </mat-error>
+      }
+    </mat-form-field>
+    <mat-form-field appearance="fill" subscriptSizing="dynamic">
+      <mat-label>Your email address</mat-label>
+      <input
+        matInput
+        type="email"
+        [formField]="issueForm.email"
+        data-testid="issue-email-input"
+      />
+      <mat-hint>
+        Optional - provide your email address if you would like the developer
+        to contact you regarding the issue
+      </mat-hint>
+      @for (error of issueForm.email().errors(); track error.kind; let i = $index) {
+        <mat-error [attr.data-testid]="'issue-email-error-' + i">
+          {{ error.message }}
+        </mat-error>
+      }
+    </mat-form-field>
+    <mat-form-field appearance="fill">
+      <mat-label>Description</mat-label>
+      <textarea
+        matInput
+        [formField]="issueForm.body"
+        rows="5"
+        data-testid="issue-body-input"
+      ></textarea>
+      @for (error of issueForm.body().errors(); track error.kind; let i = $index) {
+        <mat-error [attr.data-testid]="'issue-body-error-' + i">
+          {{ error.message }}
+        </mat-error>
+      }
+      <mat-hint align="end">{{ issueForm.body().value().length }}/2000</mat-hint>
+    </mat-form-field>
+    <div class="buttons">
+      <button
+        mat-raised-button
+        class="btn-secondary"
+        type="submit"
+        defaultButton
+        [disabled]="!issueForm().valid()"
+        (click)="onSubmit()"
+        data-testid="submit-issue-button"
+      >
+        Submit
+      </button>
+      <button
+        mat-stroked-button
+        type="button"
+        [disabled]="!hasFormContent()"
+        (click)="clearForm()"
+        data-testid="clear-issue-button"
+      >
+        Clear
+      </button>
+    </div>
+  </form>
+</div>

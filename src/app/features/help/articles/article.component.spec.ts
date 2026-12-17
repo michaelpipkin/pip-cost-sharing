@@ -1,13 +1,23 @@
 import { TestBed } from '@angular/core/testing';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { LoadingService } from '@components/loading/loading.service';
+import { AnalyticsService } from '@services/analytics.service';
 import { HelpContentService } from '@services/help-content.service';
+import { HelpService } from '@services/help.service';
+import {
+  createMockAnalyticsService,
+  createMockLoadingService,
+  createMockSnackBar,
+} from '@testing/test-helpers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ArticleComponent } from './article.component';
 import { Article } from './article.model';
 import { ARTICLES } from './articles';
 
 const SETTLING_UP = ARTICLES.find((a) => a.slug === 'settling-up')!;
+const TROUBLESHOOTING = ARTICLES.find((a) => a.slug === 'troubleshooting')!;
 
 const WITH_MISSING_SECTION: Article = {
   kind: 'topic',
@@ -31,6 +41,11 @@ async function open(article: Article, url = `/help/${article.slug}`) {
           data: { article },
         },
       ]),
+      // The Report an Issue form's dependencies (the troubleshooting topic).
+      { provide: HelpService, useValue: { submitIssue: vi.fn() } },
+      { provide: LoadingService, useValue: createMockLoadingService() },
+      { provide: MatSnackBar, useValue: createMockSnackBar() },
+      { provide: AnalyticsService, useValue: createMockAnalyticsService() },
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -86,6 +101,26 @@ describe('ArticleComponent', () => {
     expect([...el.querySelectorAll('h2')].map((h) => h.id)).toEqual([
       'history',
     ]);
+  });
+
+  it('renders the report form for a reportIssue block, after the sections', async () => {
+    const el = await open(TROUBLESHOOTING);
+
+    const section = el.querySelector(
+      '[data-testid="article-section-cant-verify-device"]'
+    );
+    const form = el.querySelector('[data-testid="report-issue-form"]');
+    expect(section).not.toBeNull();
+    expect(form).not.toBeNull();
+    expect(
+      section!.compareDocumentPosition(form!) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it('renders no report form for an article without a reportIssue block', async () => {
+    const el = await open(SETTLING_UP);
+
+    expect(el.querySelector('[data-testid="report-issue-form"]')).toBeNull();
   });
 
   it('links back to the hub', async () => {

@@ -11,6 +11,7 @@ import {
   HelpContentService,
   HelpSection,
 } from '@services/help-content.service';
+import { ReportIssueComponent } from '../report-issue/report-issue.component';
 import { Article, ArticleBlock } from './article.model';
 
 type RenderedBlock =
@@ -25,7 +26,7 @@ type RenderedBlock =
 @Component({
   selector: 'app-article',
   templateUrl: './article.component.html',
-  imports: [RouterLink],
+  imports: [RouterLink, ReportIssueComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ArticleComponent {
