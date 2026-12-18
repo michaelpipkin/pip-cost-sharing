@@ -65,6 +65,26 @@ test.describe('Guides', { tag: ['@help'] }, () => {
     }
   });
 
+  // The app's data tables drop cell borders with an !important rule; a
+  // guide's example tables keep a rule under every row, across all columns.
+  test('should rule every table row across all its columns', async ({
+    page,
+  }) => {
+    for (const guide of GUIDES) {
+      await page.goto(`/guides/${guide.slug}/`);
+      const cells = page
+        .getByTestId('article')
+        .locator('table tbody tr > *');
+      await expect(cells.first()).toBeVisible();
+
+      const widths = await cells.evaluateAll((els) =>
+        els.map((el) => getComputedStyle(el).borderBottomWidth)
+      );
+      expect(widths.length, guide.slug).toBeGreaterThan(0);
+      expect(new Set(widths), guide.slug).toEqual(new Set(['1px']));
+    }
+  });
+
   test("should go from a guide's related links to the help topic", async ({
     page,
   }) => {

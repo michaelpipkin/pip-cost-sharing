@@ -464,6 +464,12 @@ body.dark-theme {
     text-align: start;
   }
 
+  // The app's data tables drop cell borders (table tbody tr td, below, with
+  // !important); an example table keeps a rule under every row.
+  tbody td {
+    border-bottom-width: 1px !important;
+  }
+
   th.numeric,
   td.numeric {
     text-align: end;
