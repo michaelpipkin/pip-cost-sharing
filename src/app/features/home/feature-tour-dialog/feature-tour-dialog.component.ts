@@ -10,7 +10,7 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ROUTE_PATHS } from '@constants/routes.constants';
 import { AnalyticsService } from '@services/analytics.service';
 import { UserStore } from '@store/user.store';
@@ -19,7 +19,7 @@ import {
   featureTourImagePath,
 } from './feature-tour-slides';
 
-export type FeatureTourCta = 'done' | 'split' | 'register';
+export type FeatureTourCta = 'done' | 'split' | 'register' | 'help';
 
 const SWIPE_THRESHOLD_PX = 50;
 const MOBILE_IMAGE_QUERY = '(max-width: 600px)';
@@ -28,7 +28,7 @@ const MOBILE_IMAGE_QUERY = '(max-width: 600px)';
   selector: 'app-feature-tour-dialog',
   templateUrl: './feature-tour-dialog.component.html',
   styleUrl: './feature-tour-dialog.component.scss',
-  imports: [MatDialogModule, MatButtonModule, MatIconModule],
+  imports: [MatDialogModule, MatButtonModule, MatIconModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:keydown.arrowleft)': 'prev()',
@@ -47,6 +47,7 @@ export class FeatureTourDialogComponent {
   protected readonly slides = FEATURE_TOUR_SLIDES;
   protected readonly imagePath = featureTourImagePath;
   protected readonly mobileImageQuery = MOBILE_IMAGE_QUERY;
+  protected readonly helpPath = ROUTE_PATHS.HELP;
 
   currentIndex = signal(0);
   // next/prev/goTo keep currentIndex within bounds
@@ -59,7 +60,7 @@ export class FeatureTourDialogComponent {
 
   constructor() {
     effect(() => {
-      this.analytics.logEvent('feature_tour_slide_viewed', {
+      void this.analytics.logEvent('feature_tour_slide_viewed', {
         index: this.currentIndex(),
         slide_id: this.slide().id,
       });
@@ -101,13 +102,14 @@ export class FeatureTourDialogComponent {
     else if (deltaX >= SWIPE_THRESHOLD_PX) this.prev();
   }
 
+  /** Logs the choice and closes the tour. The Help link navigates itself. */
   finish(target: FeatureTourCta): void {
-    this.analytics.logEvent('feature_tour_cta', { target });
+    void this.analytics.logEvent('feature_tour_cta', { target });
     this.dialogRef.close();
     if (target === 'split') {
-      this.router.navigateByUrl(ROUTE_PATHS.SPLIT);
+      void this.router.navigateByUrl(ROUTE_PATHS.SPLIT);
     } else if (target === 'register') {
-      this.router.navigateByUrl(ROUTE_PATHS.AUTH_REGISTER);
+      void this.router.navigateByUrl(ROUTE_PATHS.AUTH_REGISTER);
     }
   }
 }

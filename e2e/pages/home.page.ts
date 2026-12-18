@@ -11,6 +11,10 @@ export class HomePage extends BasePage {
   readonly splitPageLink: Locator;
   readonly featureTourButton: Locator;
   readonly featureTourDialog: Locator;
+  readonly featureTourLastDot: Locator;
+  readonly featureTourText: Locator;
+  readonly featureTourHelp: Locator;
+  readonly featureTourHelpLink: Locator;
 
   constructor(page: Page) {
     super(page);
@@ -24,6 +28,14 @@ export class HomePage extends BasePage {
     // carousel dialog. Visible whether logged in or out.
     this.featureTourButton = this.getByTestId('feature-tour-button');
     this.featureTourDialog = this.page.locator('mat-dialog-container');
+    this.featureTourLastDot = this.featureTourDialog
+      .getByRole('group', { name: 'Feature slides' })
+      .getByRole('button')
+      .last();
+    this.featureTourText = this.getByTestId('feature-tour-text');
+    // On the last slide only: "Visit the Help page for more information..."
+    this.featureTourHelp = this.getByTestId('feature-tour-help');
+    this.featureTourHelpLink = this.getByTestId('feature-tour-help-link');
   }
 
   /**

@@ -4,8 +4,111 @@
     @switch (block.type) {
       @case ('paragraph') {
         <p [attr.data-testid]="'article-paragraph-' + $index">
-          {{ block.text }}
+          <app-article-text [text]="block.text" />
         </p>
+      }
+      @case ('heading') {
+        <h2 class="h5" [attr.data-testid]="'article-heading-' + $index">
+          {{ block.text }}
+        </h2>
+      }
+      @case ('list') {
+        @if (block.ordered) {
+          <ol [attr.data-testid]="'article-list-' + $index">
+            @for (item of block.items; track $index) {
+              <li><app-article-text [text]="item" /></li>
+            }
+          </ol>
+        } @else {
+          <ul [attr.data-testid]="'article-list-' + $index">
+            @for (item of block.items; track $index) {
+              <li><app-article-text [text]="item" /></li>
+            }
+          </ul>
+        }
+      }
+      @case ('table') {
+        <div
+          class="article-table-wrap"
+          [attr.data-testid]="'article-table-' + $index"
+        >
+          <table>
+            <caption>
+              {{ block.caption }}
+            </caption>
+            <thead>
+              <tr>
+                @for (column of block.columns; track $index) {
+                  <th scope="col" [class.numeric]="column.numeric">
+                    {{ column.label }}
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of block.rows; track $index) {
+                <tr [class.total]="row.total">
+                  @for (cell of row.cells; track $index) {
+                    @if ($first) {
+                      <th
+                        scope="row"
+                        [class.numeric]="block.columns[$index]?.numeric"
+                      >
+                        {{ cell }}
+                      </th>
+                    } @else {
+                      <td [class.numeric]="block.columns[$index]?.numeric">
+                        {{ cell }}
+                      </td>
+                    }
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      @case ('image') {
+        <figure [attr.data-testid]="'article-image-' + $index">
+          <img
+            [attr.src]="block.src"
+            [attr.width]="block.width"
+            [attr.height]="block.height"
+            [attr.alt]="block.alt"
+            loading="lazy"
+          />
+          <figcaption>{{ block.caption }}</figcaption>
+        </figure>
+      }
+      @case ('callToAction') {
+        <div class="article-cta" data-testid="article-cta">
+          <p>{{ block.text }}</p>
+          <a
+            matButton="elevated"
+            class="btn-primary"
+            [routerLink]="block.path"
+            data-testid="article-cta-link"
+          >
+            {{ block.label }}
+          </a>
+        </div>
+      }
+      @case ('related') {
+        <aside class="article-related" data-testid="article-related">
+          @for (group of block.groups; track group.label) {
+            <p>
+              <strong>{{ group.label }}</strong>
+              @for (link of group.links; track link.slug) {
+                {{ $first ? '' : ' ·' }}
+                <a
+                  [routerLink]="link.path"
+                  [attr.data-testid]="'article-related-link-' + link.slug"
+                  [textContent]="link.title"
+                ></a>
+              }
+            </p>
+          }
+        </aside>
       }
       @case ('helpSection') {
         <section [attr.data-testid]="'article-section-' + block.section.id">
@@ -25,6 +128,6 @@
     [routerLink]="helpPath"
     data-testid="article-back-link"
   >
-    All help topics
+    {{ backLinkText }}
   </a>
 </article>
