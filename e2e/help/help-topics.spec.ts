@@ -3,6 +3,7 @@ import { MembersPage } from '../pages/members.page';
 import { SplitPage } from '../pages/split.page';
 import { TourCard } from '../pages/tour';
 import { TOURS } from '../seed/datasets/tours';
+import { textBlocksOffEdge } from '../utils/layout';
 import { signInAs } from '../utils/session';
 
 // Help topic pages (src/app/features/help/articles) and the Help page that
@@ -55,6 +56,24 @@ test.describe('Help topics', { tag: ['@help'] }, () => {
 
     await expect(page.getByTestId('article-title')).toHaveText('Settling up');
     await expect(page.locator('h2#history')).toBeInViewport();
+  });
+
+  // The hub's section headings line up with their lists, as headings do on
+  // the guides and topics (owner, 2026-12-18).
+  test('should line up the hub headings with their lists', async ({ page }) => {
+    for (const viewport of [
+      { width: 1280, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/help');
+      await expect(page.getByTestId('help-guide-list')).toBeVisible();
+
+      expect(
+        await textBlocksOffEdge(page.getByTestId('help-container')),
+        `${viewport.width}px`
+      ).toEqual([]);
+    }
   });
 
   // The app scrolls inside #outlet (main-content), which keeps its position

@@ -1,4 +1,5 @@
 import { expect, test } from '../fixtures';
+import { textBlocksOffEdge } from '../utils/layout';
 
 // The scenario guides (/guides/<slug>/, src/app/features/help/articles/guides)
 // and the Help page that lists them. Guides are public pages: these tests
@@ -82,6 +83,30 @@ test.describe('Guides', { tag: ['@help'] }, () => {
       );
       expect(widths.length, guide.slug).toBeGreaterThan(0);
       expect(new Set(widths), guide.slug).toEqual(new Set(['1px']));
+    }
+  });
+
+  // Headings, lists and the related links line up with the paragraphs, as
+  // on the topic pages (owner, 2026-12-18). On its own, a short block
+  // shrinks to its text and the page's .container centres it.
+  test('should line up headings, lists and paragraphs on one left edge', async ({
+    page,
+  }) => {
+    for (const viewport of [
+      { width: 1280, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      for (const guide of GUIDES) {
+        await page.goto(`/guides/${guide.slug}/`);
+        const article = page.getByTestId('article');
+        await expect(article.locator(':scope > h2').first()).toBeVisible();
+
+        expect(
+          await textBlocksOffEdge(article),
+          `${guide.slug} at ${viewport.width}px`
+        ).toEqual([]);
+      }
     }
   });
 

@@ -421,9 +421,24 @@ body.dark-theme {
   // only caps .container from 576px up).
   max-width: 100%;
 
-  p,
-  li {
-    max-width: 75ch;
+  // The text column: about 75 characters of body text (75ch at 0.9rem). In
+  // rem, not ch, so a heading's larger font can't widen its column.
+  --article-measure: 38.6rem;
+
+  p {
+    max-width: var(--article-measure);
+  }
+
+  // Headings, lists and paragraphs share one left edge, as on the topic
+  // pages (owner, 2026-12-18): on its own, a short block shrinks to its text
+  // and .container centres it.
+  > h2,
+  > p,
+  > ul,
+  > ol,
+  > .article-related {
+    width: 100%;
+    max-width: var(--article-measure);
   }
 
   h2 {
