@@ -143,6 +143,12 @@ describe('canonicalUrlFor', () => {
     );
   });
 
+  it('gives guide pages a trailing-slash canonical', () => {
+    expect(canonicalUrlFor('/guides/split-restaurant-bill')).toBe(
+      'https://pipsplit.com/guides/split-restaurant-bill/'
+    );
+  });
+
   it('adds a trailing slash to prerendered routes only', () => {
     expect(canonicalUrlFor('/about')).toBe('https://pipsplit.com/about/');
     expect(canonicalUrlFor('/expenses')).toBe('https://pipsplit.com/expenses');

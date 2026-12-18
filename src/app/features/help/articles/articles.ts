@@ -1,4 +1,7 @@
 import { Article, ArticleBlock } from './article.model';
+import { SPLIT_BILLS_WITH_ROOMMATES } from './guides/split-bills-with-roommates';
+import { SPLIT_GROUP_TRIP_COSTS } from './guides/split-group-trip-costs';
+import { SPLIT_RESTAURANT_BILL } from './guides/split-restaurant-bill';
 
 const sections = (...ids: string[]): ArticleBlock[] =>
   ids.map((sectionId) => ({ type: 'helpSection', sectionId }));
@@ -19,10 +22,11 @@ const topic = (
 };
 
 /**
- * Every public help page, in the order the Help page lists them. Each article
- * gets its own prerendered, indexable route (article.routes.ts,
- * app.routes.server.ts, PageTitleStrategyService), and every help section
- * appears on exactly one topic.
+ * Every public help page: the help topics, then the scenario guides, each
+ * list in the order the Help page shows it. Each article gets its own
+ * prerendered, indexable route (article.routes.ts, app.routes.server.ts,
+ * PageTitleStrategyService), and every help section appears on exactly one
+ * topic.
  */
 export const ARTICLES: readonly Article[] = [
   topic({
@@ -101,6 +105,9 @@ export const ARTICLES: readonly Article[] = [
       "Having trouble? Start here. If your problem isn't covered, use the form at the bottom of this page to let us know.",
     blocks: [...sections('cant-verify-device'), { type: 'reportIssue' }],
   }),
+  SPLIT_BILLS_WITH_ROOMMATES,
+  SPLIT_GROUP_TRIP_COSTS,
+  SPLIT_RESTAURANT_BILL,
 ];
 
 /** The help topic that shows a given help section, if any. */

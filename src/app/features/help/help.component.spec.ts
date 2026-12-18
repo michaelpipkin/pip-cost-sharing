@@ -81,9 +81,29 @@ describe('HelpComponent', () => {
     });
   });
 
-  it('hides the Guides heading while there are no guides', () => {
-    expect(query('help-guides-heading')).toBeNull();
-    expect(query('help-guide-list')).toBeNull();
+  it('lists the guides, with their summaries, before the topics', () => {
+    const guides = ARTICLES.filter((a) => a.kind === 'guide');
+    const items = [
+      ...el.querySelectorAll('[data-testid="help-guide-list"] li'),
+    ];
+
+    expect(guides).toHaveLength(3);
+    expect(items).toHaveLength(guides.length);
+    guides.forEach((guide, i) => {
+      const link = items[i]!.querySelector(
+        `[data-testid="help-guide-link-${guide.slug}"]`
+      );
+      expect(link?.getAttribute('href')).toBe(`/guides/${guide.slug}`);
+      expect(link?.textContent?.trim()).toBe(guide.title);
+      expect(
+        items[i]!.querySelector('.link-list-summary')?.textContent?.trim()
+      ).toBe(guide.summary);
+    });
+    expect(
+      query('help-guides-heading')!.compareDocumentPosition(
+        query('help-topics-heading')!
+      ) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
   it('shows the Report an Issue form after the topics', () => {

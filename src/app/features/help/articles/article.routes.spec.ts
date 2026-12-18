@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Route, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { describe, expect, it } from 'vitest';
+import { articlePath } from './article.model';
 import { ARTICLE_ROUTES } from './article.routes';
 import { ARTICLES } from './articles';
 
@@ -15,7 +16,7 @@ describe('ARTICLE_ROUTES', () => {
 
   it('creates one route per article', () => {
     for (const article of ARTICLES) {
-      expect(routeFor(`help/${article.slug}`)).toBeDefined();
+      expect(routeFor(articlePath(article).slice(1))).toBeDefined();
     }
   });
 
@@ -30,8 +31,23 @@ describe('ARTICLE_ROUTES', () => {
     expect(route.loadComponent).toBeTypeOf('function');
   });
 
-  it.each(['/help/nope', '/help/nope/deeper'])(
-    'redirects the unknown help path %s to the hub',
+  it("gives a guide route the guide's title and og:title", () => {
+    const route = routeFor('guides/split-restaurant-bill')!;
+
+    expect(route.title).toBe('How to split a restaurant bill');
+    expect(route.data?.['ogTitle']).toBe(
+      'How to split a restaurant bill – PipSplit'
+    );
+  });
+
+  it.each([
+    '/help/nope',
+    '/help/nope/deeper',
+    '/guides',
+    '/guides/nope',
+    '/guides/nope/deeper',
+  ])(
+    'redirects the unknown help or guide path %s to the hub',
     async (url) => {
       TestBed.configureTestingModule({
         providers: [
