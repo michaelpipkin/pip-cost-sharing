@@ -15,6 +15,27 @@ const ADMIN_EMAIL = 'admin@pipsplit.com';
 const REPORTER = 'help-reporter@pipsplit.test';
 
 test.describe('Help - Report an Issue', { tag: ['@help'] }, () => {
+  // On a wide screen the form is wide enough to show the email hint on one
+  // line, on the Help page and on the troubleshooting topic that also has it.
+  test('should show the email hint on one line on a wide screen', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const path of ['/help', '/help/troubleshooting/']) {
+      await page.goto(path);
+      const hint = page.getByTestId('issue-email-hint');
+      await expect(hint).toBeVisible();
+
+      const lines = await hint.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const tops = [...range.getClientRects()].map((r) => Math.round(r.top));
+        return new Set(tops).size;
+      });
+      expect(lines, path).toBe(1);
+    }
+  });
+
   test('should let a signed-out visitor report an issue and notify the admin', async ({
     page,
   }) => {

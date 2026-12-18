@@ -46,6 +46,15 @@ body {
   font-family: 'Open Sans', sans-serif;
 }
 
+/* Links are the nav bar's primary green, visited or not. This replaces
+   Bootstrap's blue link colour (bootstrap.min.css loads first, and this rule
+   has the same specificity). A plain type selector, so any class rule still
+   sets its own link colour: the nav and footer bars, and Material's menu,
+   tab, list and button links. */
+a {
+  color: tokens.color('primary');
+}
+
 /* ========================================
    THEME CONFIGURATION
 ======================================== */
@@ -407,8 +416,29 @@ body.dark-theme {
 /* A public help page (features/help/articles): readable line length, and
    room above a section heading when a #fragment link scrolls to it. */
 .article {
+  // Never wider than the screen. .container is fit-content, so a wide table's
+  // minimum width would otherwise widen the whole page on a phone (Bootstrap
+  // only caps .container from 576px up).
+  max-width: 100%;
+
+  // The text column: about 75 characters of body text (75ch at 0.9rem). In
+  // rem, not ch, so a heading's larger font can't widen its column.
+  --article-measure: 38.6rem;
+
   p {
-    max-width: 75ch;
+    max-width: var(--article-measure);
+  }
+
+  // Headings, lists and paragraphs share one left edge, as on the topic
+  // pages (owner, 2026-12-18): on its own, a short block shrinks to its text
+  // and .container centres it.
+  > h2,
+  > p,
+  > ul,
+  > ol,
+  > .article-related {
+    width: 100%;
+    max-width: var(--article-measure);
   }
 
   h2 {
@@ -419,6 +449,87 @@ body.dark-theme {
   .article-back-link {
     display: inline-block;
     margin: 1rem 0 2rem;
+  }
+
+  /* Guides: example tables, screenshots and the call to action. A wide
+     table scrolls inside its wrapper, not the page. */
+  .article-table-wrap {
+    overflow-x: auto;
+    max-width: 100%;
+    margin: 0.75rem 0 1rem;
+  }
+
+  table {
+    border-collapse: collapse;
+  }
+
+  // Bootstrap's reboot puts captions under the table, in a muted colour.
+  caption {
+    caption-side: top;
+    text-align: start;
+    font-weight: 600;
+    color: inherit;
+    padding: 0 0 0.35rem;
+  }
+
+  th,
+  td {
+    padding: 0.35rem 0.7rem;
+    border-bottom: 1px solid tokens.color('outline-variant');
+    text-align: start;
+  }
+
+  // The app's data tables drop cell borders (table tbody tr td, below, with
+  // !important); an example table keeps a rule under every row.
+  tbody td {
+    border-bottom-width: 1px !important;
+  }
+
+  th.numeric,
+  td.numeric {
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  thead th {
+    background-color: tokens.color('table-header');
+    color: tokens.color('on-table-header');
+  }
+
+  tr.total {
+    font-weight: 600;
+    border-top: 2px solid tokens.color('primary');
+  }
+
+  figure {
+    margin: 1rem 0;
+
+    img {
+      max-width: 100%;
+      height: auto;
+      border: 1px solid tokens.color('outline-variant');
+      border-radius: 4px;
+    }
+
+    figcaption {
+      font-size: 0.85rem;
+      opacity: 0.8;
+    }
+  }
+
+  .article-cta {
+    margin: 1.75rem 0 0.5rem;
+    padding: 1rem;
+    background-color: tokens.color('surface-variant');
+    border-radius: 6px;
+  }
+
+  // Bootstrap colours inline code pink.
+  code {
+    color: inherit;
+    background-color: tokens.color('surface-variant');
+    padding: 0 0.25rem;
+    border-radius: 3px;
   }
 }
 
@@ -479,7 +590,6 @@ body.dark-theme {
 
   a {
     display: block;
-    color: var(--primary);
     font-size: 1rem;
   }
 }
@@ -827,7 +937,6 @@ mat-hint {
   color: tokens.color('on-surface');
 
   a {
-    color: tokens.color('primary');
     text-decoration: none;
   }
 }
@@ -1108,10 +1217,6 @@ mat-dialog-actions {
 /* ========================================
    UTILITY CLASSES
 ======================================== */
-
-.primary-link {
-  color: tokens.color('primary') !important;
-}
 
 .feature-container div {
   display: grid;

@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scenario Guides (Release 2) — Implementation Plan</title>
+<style>
+  :root { --fg:#1d1f23; --muted:#5b6170; --bg:#fff; --line:#dde1e8; --accent:#2f5fb3; --note:#f4f6fa; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6e8ec; --muted:#a0a6b3; --bg:#16181c; --line:#2c3038; --accent:#7fa6ee; --note:#1f2228; } }
+  body { font: 16px/1.6 system-ui, sans-serif; color:var(--fg); background:var(--bg); max-width: 900px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.8rem; margin-bottom: .2rem; }
+  h2 { margin-top: 2.2rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+  h3 { margin-top: 1.8rem; }
+  code { font-size: .92em; background: var(--note); padding: 1px 4px; border-radius: 3px; }
+  pre { background: var(--note); padding: 10px 14px; border-radius: 4px; overflow-x: auto; font-size: .88rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+  th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: var(--note); }
+  .box { background: var(--note); border-left: 3px solid var(--accent); padding: 8px 14px; margin: 1rem 0; }
+  li.step { list-style: none; margin-left: -1.2em; }
+  li.step::before { content: "☐ "; }
+</style>
+</head>
+<body>
+
+<h1>Scenario Guides (Release 2) — Implementation Plan</h1>
+
+<div class="box"><strong>For agentic workers:</strong> REQUIRED SUB-SKILL: use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task by task. Steps are checkboxes (☐) for tracking.</div>
+
+<p><strong>Goal:</strong> publish the three owner-approved scenario guides at <code>/guides/&lt;slug&gt;/</code>, listed under a Guides heading on the Help page, prerendered, indexable and in the sitemap.</p>
+<p><strong>Architecture:</strong> release 1 already turns every <code>ARTICLES</code> entry into a route, a prerendered page, an indexable canonical and a sitemap URL, and the hub already shows a Guides list when a guide exists. This release adds the block types the guides need (heading, rich-text paragraph, list, example table, screenshot, call to action, related links) to <code>ArticleBlock</code> and <code>ArticleComponent</code>, then adds the three guides as content files. Inline formatting (bold lead-ins, inline code, inline links) is a small segment list rendered by interpolation, never <code>innerHTML</code>.</p>
+<p><strong>Tech stack:</strong> Angular (standalone, signals, zoneless, <code>@if</code>/<code>@for</code>/<code>@switch</code>), Angular SSR static prerender, Vitest via <code>@angular/build:unit-test</code>, Playwright.</p>
+<p><strong>Spec:</strong> <code>docs/superpowers/specs/2026-12-17-help-center-and-guides-design.html</code> (sections 5.1, 5.3, 6, 7, 8). <strong>Copy:</strong> <code>docs/superpowers/specs/2026-12-17-guides-copy-draft.html</code>, approved by the owner on 2026-12-17 with the changes recorded at its end. The copy is the source of truth for every word of guide text.</p>
+
+<h2>Global Constraints</h2>
+<ul>
+  <li>Project rules in <code>CLAUDE.md</code>: signals only, no RxJS, no lifecycle hooks, <code>@if</code>/<code>@for</code>, class-level <code>inject()</code> as <code>protected readonly</code>, shared styles in <code>src/styles.scss</code>, pnpm only, build with <code>ng build</code>.</li>
+  <li>Testing skill <code>pip-angular-testing</code>: no <code>vi.mock</code> in app specs, restore every spy, every e2e describe tagged, no sleeps, e2e only through <code>pnpm e2e</code> / <code>pnpm test:area</code>. The guide pages are public, so their e2e tests read no seed data.</li>
+  <li>Guide text is copied verbatim from the approved draft: no rewording, straight apostrophes as written, the en dash (–) and "1.5 : 1 : 1" exactly as in the draft. Leave out the draft's review notes (<code>.mycall</code>, <code>.words</code>, the meta boxes).</li>
+  <li>No guide links to or mentions the register page (owner, 2026-12-17). Only the restaurant guide has a call to action, to <code>ROUTE_PATHS.SPLIT</code>.</li>
+  <li>Text is rendered by interpolation or <code>[textContent]</code>, never <code>innerHTML</code>.</li>
+  <li>The guided tours, help dialogs, Report an Issue form and the seven topic pages behave as they do today. Topic content in <code>articles.ts</code> and <code>HelpContentService</code> is not edited.</li>
+  <li>Screenshots are the existing desktop feature-tour images, <code>/assets/images/feature-tour/&lt;name&gt;-desktop.png</code>, lazy-loaded with explicit <code>width</code> and <code>height</code>.</li>
+</ul>
+
+<h2>Decisions made while planning</h2>
+<ul>
+  <li><strong>Desktop screenshots only.</strong> The spec allows desktop or mobile by screen width, but two phone shots don't match the approved alt text and captions: the settle-up phone shot shows only the Fewest Transfers table, without the per-pair table the caption names, and the receipt-scan phone shot cuts off the $148.10 total. The owner reviewed the desktop images. The image block can grow a mobile variant later.</li>
+  <li><strong>Related links show each article's real title.</strong> They are resolved by slug from <code>ARTICLES</code>, so the trip and restaurant guides show "Adding expenses", not the draft's "Adding expenses, including receipt scanning". A renamed topic then never leaves a stale label.</li>
+  <li><strong>Back link:</strong> guides end with "All guides and help topics", and topics keep "All help topics".</li>
+  <li><strong>Unknown guide URLs</strong> (<code>/guides</code>, <code>/guides/nope</code>, <code>/guides/nope/deeper</code>) go to <code>/help</code>, like <code>help/**</code> (a deferred minor from release 1).</li>
+  <li><strong>The <code>/help</code> meta description</strong> now mentions the guides (spec 5.1): "Guides to splitting household bills, group trips and restaurant bills, plus help with PipSplit's groups, expenses, recurring bills, vacation rentals and settling up."</li>
+  <li><strong>No structured data</strong> (the spec leaves it optional).</li>
+  <li><strong>Bootstrap overrides:</strong> Bootstrap's reboot makes <code>code</code> pink and puts <code>caption</code> under the table. Article styles set <code>code</code> to the text colour and captions on top, as in the draft.</li>
+</ul>
+
+<h2>Review Focus</h2>
+<ol>
+  <li>On a phone (390 px), the six-column trip table must not make the page scroll sideways; it scrolls inside its own wrapper. Pinned by the e2e test "should keep wide tables inside the page on a phone" (Task 3).</li>
+  <li>Every lazy-loaded screenshot must load from the right path at the size its <code>width</code>/<code>height</code> claim, or the page shows a broken image or shifts as it loads. Pinned by the e2e test "should load every screenshot at its stated size" (Task 3).</li>
+  <li>Inline segments must not gain or lose spaces. Angular collapses template whitespace into single spaces, which would turn "type <code>8.32+20.80</code>)" into "type 8.32+20.80 )" or pad a link's text. Pinned by the exact-<code>textContent</code> tests in <code>article-text.component.spec.ts</code> (Task 1).</li>
+  <li>A mistyped or shortened guide URL should land on Help, not Home. Pinned by the route spec cases for <code>/guides</code>, <code>/guides/nope</code> and <code>/guides/nope/deeper</code> (Task 2).</li>
+  <li>The published text must match the approved draft word for word, and every table row must have one cell per column. Pinned by the draft-versus-prerender comparison step and the <code>articles.spec.ts</code> content checks (Task 2).</li>
+</ol>
+
+<h2>File map</h2>
+<table>
+  <tr><th>File</th><th>Responsibility</th></tr>
+  <tr><td><code>src/app/features/help/articles/article.model.ts</code></td><td>New block types, <code>RichText</code>, <code>FeatureTourImage</code></td></tr>
+  <tr><td><code>src/app/features/help/articles/article-text.component.ts</code> (+ spec, new)</td><td>Renders one <code>RichText</code> inline</td></tr>
+  <tr><td><code>src/app/features/help/articles/article.component.{ts,html}</code> (+ spec)</td><td>Renders the new blocks; guide back-link text</td></tr>
+  <tr><td><code>src/app/features/help/articles/guides/*.ts</code> (new, 3 files)</td><td>One guide each</td></tr>
+  <tr><td><code>src/app/features/help/articles/articles.ts</code> (+ spec)</td><td>Appends the guides to <code>ARTICLES</code></td></tr>
+  <tr><td><code>src/app/features/help/articles/article.routes.ts</code> (+ spec)</td><td><code>guides/**</code> redirect</td></tr>
+  <tr><td><code>src/app/features/help/help.component.spec.ts</code></td><td>Hub lists the guides</td></tr>
+  <tr><td><code>src/app/app.routes.ts</code></td><td><code>/help</code> description</td></tr>
+  <tr><td><code>src/app/services/page-title-strategy.service.spec.ts</code></td><td>Guide canonical</td></tr>
+  <tr><td><code>src/styles.scss</code></td><td>Article table, figure, call-to-action, related-links and inline-code styles</td></tr>
+  <tr><td><code>e2e/help/guides.spec.ts</code> (new), <code>e2e/help/help-topics.spec.ts</code></td><td>Guide journeys; drop the "no Guides heading" assertion</td></tr>
+</table>
+<p>No <code>areas.mjs</code> change: new unit specs sit under <code>features/help</code> (the <code>help</code> and <code>shell</code> areas already list it), and the new e2e describe is tagged <code>@help</code>.</p>
+
+<h2>Task 1: Block types and their rendering</h2>
+<p><strong>Files:</strong> modify <code>article.model.ts</code>, <code>article.component.ts</code>, <code>article.component.html</code>, <code>article.component.spec.ts</code>, <code>src/styles.scss</code>; create <code>article-text.component.ts</code>, <code>article-text.component.spec.ts</code>.</p>
+<p><strong>Interfaces (produces, in <code>article.model.ts</code>):</strong></p>
+<pre>/** Inline text: a plain string, or segments for bold, code and links. */
+export type InlineSegment =
+  | string
+  | { strong: string }
+  | { code: string }
+  | { link: string; path: string };   // in-app router path, e.g. ROUTE_PATHS.SPLIT
+export type RichText = string | readonly InlineSegment[];
+
+/** The feature-tour screenshots (src/assets/images/feature-tour/&lt;name&gt;-desktop.png). */
+export type FeatureTourImage =
+  | 'and-more' | 'expenses' | 'proportional' | 'receipt-scan'
+  | 'settle-up' | 'split-methods' | 'vacation-rental';
+
+export interface TableColumn { label: string; numeric: boolean }   // columns[0] is the row-header column
+export interface TableRow { cells: readonly string[]; total?: boolean }
+
+export type ArticleBlock =
+  | { type: 'paragraph'; text: RichText }            // widened from string; topics still pass strings
+  | { type: 'heading'; text: string }                // an &lt;h2&gt;
+  | { type: 'list'; ordered?: boolean; items: readonly RichText[] }
+  | { type: 'table'; caption: string; columns: readonly TableColumn[]; rows: readonly TableRow[] }
+  | { type: 'image'; name: FeatureTourImage; width: number; height: number; alt: string; caption: string }
+  | { type: 'callToAction'; text: string; label: string; path: string }
+  | { type: 'related'; topics: readonly string[]; guides?: readonly string[] }   // slugs
+  | { type: 'helpSection'; sectionId: string }
+  | { type: 'reportIssue' };</pre>
+<p><code>ArticleTextComponent</code> (<code>selector: 'app-article-text'</code>, OnPush, <code>imports: [RouterLink]</code>): <code>text = input.required&lt;RichText&gt;()</code>, and a <code>computed</code> list of segments with a <code>kind</code> of <code>'text' | 'strong' | 'code' | 'link'</code>. It renders plain text, <code>&lt;strong&gt;</code>, <code>&lt;code&gt;</code> and <code>&lt;a [routerLink]&gt;</code> with nothing between or around them. Use <code>[textContent]</code> bindings, or keep the template on one line, so no template whitespace reaches the DOM.</p>
+<p><code>ArticleComponent</code> rendering (each block keeps a <code>data-testid</code>, <code>$index</code> = block index):</p>
+<table>
+  <tr><th>Block</th><th>Markup</th></tr>
+  <tr><td>paragraph</td><td><code>&lt;p data-testid="article-paragraph-N"&gt;&lt;app-article-text [text]&gt;&lt;/p&gt;</code></td></tr>
+  <tr><td>heading</td><td><code>&lt;h2 class="h5" data-testid="article-heading-N"&gt;</code></td></tr>
+  <tr><td>list</td><td><code>&lt;ul&gt;</code> or <code>&lt;ol&gt;</code> (<code>data-testid="article-list-N"</code>), each item an <code>&lt;li&gt;&lt;app-article-text&gt;</code></td></tr>
+  <tr><td>table</td><td><code>&lt;div class="article-table-wrap" data-testid="article-table-N"&gt;&lt;table&gt;&lt;caption&gt;</code>; <code>thead</code> <code>&lt;th scope="col"&gt;</code> per column; each row's first cell <code>&lt;th scope="row"&gt;</code>, the rest <code>&lt;td&gt;</code>; a cell in a <code>numeric</code> column gets class <code>numeric</code>; a <code>total</code> row gets class <code>total</code></td></tr>
+  <tr><td>image</td><td><code>&lt;figure data-testid="article-image-N"&gt;&lt;img [src]="/assets/images/feature-tour/' + name + '-desktop.png'" [width] [height] [alt] loading="lazy"&gt;&lt;figcaption&gt;</code></td></tr>
+  <tr><td>callToAction</td><td><code>&lt;div class="article-cta" data-testid="article-cta"&gt;&lt;p&gt;{{ text }}&lt;/p&gt;&lt;a matButton="elevated" class="btn-primary" [routerLink]="path" data-testid="article-cta-link"&gt;{{ label }}&lt;/a&gt;</code> (import <code>MatButton</code>; the Home page uses the same button)</td></tr>
+  <tr><td>related</td><td><code>&lt;aside class="article-related" data-testid="article-related"&gt;</code>: a <code>&lt;p&gt;</code> "Related help:" with the topic links, then, when there are guides, a <code>&lt;p&gt;</code> "Related guide:" (or "Related guides:" for more than one). Links are separated by " · ", carry the article's title, <code>[routerLink]="articlePath(article)"</code> and <code>data-testid="article-related-link-&lt;slug&gt;"</code>. Slugs resolve through <code>ARTICLES</code> by kind; an unknown slug is skipped, as missing help sections are.</td></tr>
+</table>
+<p>Back link: "All guides and help topics" when <code>article.kind === 'guide'</code>, otherwise "All help topics" (unchanged).</p>
+<p>Styles in <code>src/styles.scss</code>, inside the existing <code>.article</code> block, using <code>tokens.color(...)</code>:</p>
+<ul>
+  <li><code>li</code> max-width 75ch, like <code>p</code>.</li>
+  <li><code>.article-table-wrap</code> <code>overflow-x: auto</code> and margin 0.75rem 0 1rem.</li>
+  <li><code>table</code>: collapsed borders. <code>caption</code>: <code>caption-side: top</code>, start-aligned, 600 weight, in the text colour.</li>
+  <li><code>th</code>/<code>td</code>: padding 0.35rem 0.7rem, <code>outline-variant</code> bottom border, start-aligned. <code>.numeric</code> is end-aligned and <code>white-space: nowrap</code>.</li>
+  <li><code>thead th</code>: <code>table-header</code> / <code>on-table-header</code>.</li>
+  <li><code>tr.total</code>: 600 weight, with a 2px <code>primary</code> top border.</li>
+  <li><code>figure</code>: margin 1rem 0. <code>img</code>: <code>max-width: 100%; height: auto</code>, 1px <code>outline-variant</code> border, 4px radius. <code>figcaption</code>: 0.85rem at 0.8 opacity.</li>
+  <li><code>.article-cta</code>: margin 1.75rem 0 0.5rem, padding 1rem, <code>surface-variant</code> background, 6px radius.</li>
+  <li><code>.article-related</code>: 0.92rem.</li>
+  <li><code>code</code>: <code>color: inherit</code>, <code>surface-variant</code> background, 0 0.25rem padding, 3px radius.</li>
+</ul>
+<ol>
+  <li class="step">Write <code>article-text.component.spec.ts</code>. Mount the component through a host or <code>fixture.componentRef.setInput('text', ...)</code>, with <code>provideRouter([])</code>, then <code>await fixture.whenStable()</code>. Tests:
+    <ul>
+      <li><code>renders a plain string as text</code>: <code>'Plain words.'</code> → host <code>textContent</code> is exactly <code>'Plain words.'</code>, and there are no child elements.</li>
+      <li><code>renders a bold lead-in without extra spaces</code>: <code>[{ strong: 'Split it evenly.' }, ' Everyone pays the same share.']</code> → <code>strong</code> text <code>'Split it evenly.'</code>, host <code>textContent</code> exactly <code>'Split it evenly. Everyone pays the same share.'</code>.</li>
+      <li><code>renders inline code with the punctuation that follows it</code>: <code>['you can type ', { code: '8.32+20.80' }, '), then']</code> → <code>textContent</code> exactly <code>'you can type 8.32+20.80), then'</code>, <code>code</code> text <code>'8.32+20.80'</code>.</li>
+      <li><code>renders an inline link to an app route</code>: <code>[{ link: 'Quick split', path: '/split' }, ' has the same grid']</code> → <code>a</code> text exactly <code>'Quick split'</code>, <code>href</code> <code>'/split'</code>, <code>textContent</code> exactly <code>'Quick split has the same grid'</code>.</li>
+    </ul>
+  </li>
+  <li class="step">Run <code>pnpm test --include app/features/help/articles/article-text.component.spec.ts</code>; expect FAIL (the component does not exist).</li>
+  <li class="step">Add the model types and <code>ArticleTextComponent</code>. Run the spec again; expect 4 passed.</li>
+  <li class="step">Add to <code>article.component.spec.ts</code> a fixture <code>ALL_BLOCKS: Article</code> (<code>kind: 'guide'</code>) with one block of each new type. Use the table <code>{ caption: 'Who stayed', columns: [{label:'Night',numeric:false},{label:'Who',numeric:false},{label:'Cost',numeric:true}], rows: [{cells:['1','Ana','$100.00']},{cells:['Total','','$100.00'],total:true}] }</code>, the image <code>{ name: 'settle-up', width: 540, height: 744, alt: 'A', caption: 'C' }</code>, the call to action <code>{ text: 'T', label: 'Split a bill now', path: '/split' }</code> and related <code>{ topics: ['settling-up', 'no-such-topic'], guides: [] }</code>. Tests:
+    <ul>
+      <li><code>renders a heading block as an h2</code>.</li>
+      <li><code>renders a paragraph's inline segments</code> (a <code>strong</code> inside <code>article-paragraph-N</code>).</li>
+      <li><code>renders an ordered list as ol and an unordered one as ul</code>, each with its item count.</li>
+      <li><code>renders a table with its caption, column headers, row headers and total rows</code>: caption text; <code>th[scope=col]</code> labels <code>['Night','Who','Cost']</code>; each row's first cell is a <code>th[scope=row]</code>; the second row has class <code>total</code>; the cost cells have class <code>numeric</code> and the Who cells don't.</li>
+      <li><code>renders an image lazily at its stated size</code>: <code>src</code> ends <code>/assets/images/feature-tour/settle-up-desktop.png</code>, <code>width</code> 540, <code>height</code> 744, <code>loading</code> <code>lazy</code>, <code>alt</code> 'A', figcaption 'C'.</li>
+      <li><code>renders a call to action linking to its route</code>: text 'T', <code>article-cta-link</code> text 'Split a bill now', <code>href</code> '/split'.</li>
+      <li><code>links related topics by their titles and skips unknown slugs</code>: exactly one link, <code>article-related-link-settling-up</code>, text 'Settling up', <code>href</code> '/help/settling-up'; no "Related guide" line when <code>guides</code> is empty.</li>
+      <li><code>labels the back link for a guide</code>: 'All guides and help topics'; and in the existing back-link test, a topic still says 'All help topics'.</li>
+    </ul>
+  </li>
+  <li class="step">Run <code>pnpm test --include app/features/help/articles/article.component.spec.ts</code>; expect the new tests to FAIL and the old ones to pass.</li>
+  <li class="step">Implement the rendering and the styles. Run the spec again; expect all passed.</li>
+  <li class="step">Run <code>pnpm test:area help --unit</code>; expect PASS.</li>
+  <li class="step">Commit: <code>feat(help): article blocks for guides (headings, lists, tables, images, calls to action, related links)</code>.</li>
+</ol>
+
+<h2>Task 2: The three guides, routes and hub</h2>
+<p><strong>Files:</strong> create <code>articles/guides/split-bills-with-roommates.ts</code>, <code>split-group-trip-costs.ts</code>, <code>split-restaurant-bill.ts</code>; modify <code>articles.ts</code>, <code>articles.spec.ts</code>, <code>article.routes.ts</code>, <code>article.routes.spec.ts</code>, <code>help.component.spec.ts</code>, <code>app.routes.ts</code>, <code>page-title-strategy.service.spec.ts</code>.</p>
+<p><strong>Interfaces:</strong> consumes the Task 1 block types. Each guide file exports one <code>Article</code> (<code>SPLIT_BILLS_WITH_ROOMMATES</code>, <code>SPLIT_GROUP_TRIP_COSTS</code>, <code>SPLIT_RESTAURANT_BILL</code>), and <code>articles.ts</code> appends them to <code>ARTICLES</code> after the topics, in that order (the hub's guide order).</p>
+<table>
+  <tr><th>slug</th><th>title</th><th>summary</th><th>description</th><th>ogTitle</th></tr>
+  <tr><td><code>split-bills-with-roommates</code></td><td>How to split household bills with roommates or a partner</td><td>Even splits, splitting by room size or income, recurring bills, and settling up each month.</td><td>How to split rent, utilities and groceries fairly with roommates or a partner: evenly, by room size or by income, with a worked example.</td><td>How to split household bills with roommates – PipSplit</td></tr>
+  <tr><td><code>split-group-trip-costs</code></td><td>How to split costs on a group trip</td><td>Who paid for what, splitting a rental by nights and rooms, and settling up when you get home.</td><td>How to split a group trip fairly: track who paid for what, split a vacation rental by nights stayed, share groceries and the car, and settle up in fewer payments.</td><td>How to split costs on a group trip – PipSplit</td></tr>
+  <tr><td><code>split-restaurant-bill</code></td><td>How to split a restaurant bill</td><td>Splitting evenly or by what you ordered, sharing appetizers, and dividing tax and tip fairly.</td><td>How to split a restaurant bill fairly: evenly or by what you ordered, with shared appetizers and tax and tip split in proportion. Free calculator, no sign-up.</td><td>How to split a restaurant bill – PipSplit</td></tr>
+</table>
+<p><strong>Blocks:</strong> transcribe each draft <code>&lt;article&gt;</code> in order, after its <code>&lt;h1&gt;</code> (the title renders the h1):</p>
+<ul>
+  <li><code>&lt;h2&gt;</code> → <code>heading</code>.</li>
+  <li><code>&lt;p&gt;</code> → <code>paragraph</code>: <code>&lt;strong&gt;</code> → <code>{ strong }</code>, <code>&lt;code&gt;</code> → <code>{ code }</code>, and the trip guide's "Quick split" link → <code>{ link: 'Quick split', path: ROUTE_PATHS.SPLIT }</code>.</li>
+  <li><code>&lt;ul&gt;</code>/<code>&lt;ol&gt;</code> → <code>list</code> (<code>ordered: true</code> for <code>&lt;ol&gt;</code>).</li>
+  <li><code>&lt;table&gt;</code> → <code>table</code>. Every column is <code>numeric: true</code> except the first, and except "Who stayed" in the trip guide's night table. A <code>tr.total</code> → <code>total: true</code>. The roommate table's empty corner header is <code>label: ''</code>.</li>
+  <li><code>&lt;figure&gt;</code> → <code>image</code>: name = file name without <code>-desktop.png</code>; width, height and alt from the <code>img</code>; caption from the <code>figcaption</code>.</li>
+  <li>The restaurant <code>.cta</code> → <code>callToAction</code> with <code>path: ROUTE_PATHS.SPLIT</code>.</li>
+  <li><code>.related</code> → <code>related</code>, with the slugs from its <code>/help/…/</code> and <code>/guides/…/</code> codes: roommates topics <code>getting-started, recurring-expenses, settling-up</code>; trip topics <code>vacation-rentals, adding-expenses, settling-up</code> and guide <code>split-restaurant-bill</code>; restaurant topics <code>quick-split, adding-expenses</code> and guide <code>split-group-trip-costs</code>.</li>
+</ul>
+<p>Type the characters themselves (–, ·); never type <code>\u</code> escapes into a file.</p>
+<ol>
+  <li class="step">Update the specs first:
+    <ul>
+      <li><code>articles.spec.ts</code>: change <code>lists the seven topics in hub order and no guides</code> to <code>lists the seven topics, then the three guides, in hub order</code>, with guide slugs <code>['split-bills-with-roommates','split-group-trip-costs','split-restaurant-bill']</code>. Change <code>gives every topic an intro paragraph first</code> to cover every article.</li>
+      <li>Add these <code>articles.spec.ts</code> tests:
+        <ul>
+          <li><code>titles every guide's og:title as a PipSplit page</code>: ends with <code>' – PipSplit'</code>.</li>
+          <li><code>names only existing articles in related links</code>: each topic slug matches a topic and each guide slug a guide.</li>
+          <li><code>gives every table row one cell per column</code>.</li>
+          <li><code>keeps markup and HTML entities out of article text</code>: no string anywhere in any block matches <code>/[&lt;&gt;]|&amp;[a-z]+;|\\u[0-9a-f]{4}/i</code>.</li>
+          <li><code>points no guide at the register page</code>: no link or call-to-action path starts with <code>/auth</code>.</li>
+          <li><code>gives only the restaurant guide a call to action</code>.</li>
+        </ul>
+      </li>
+      <li><code>article.routes.spec.ts</code>: <code>creates one route per article</code> looks up <code>articlePath(article).slice(1)</code>, not <code>help/${slug}</code>. Extend the redirect <code>it.each</code> with <code>'/guides'</code>, <code>'/guides/nope'</code> and <code>'/guides/nope/deeper'</code>, all landing on <code>/help</code>. Add <code>gives a guide route the guide's title and og:title</code> (<code>guides/split-restaurant-bill</code>: title 'How to split a restaurant bill', ogTitle 'How to split a restaurant bill – PipSplit').</li>
+      <li><code>help.component.spec.ts</code>: replace <code>hides the Guides heading while there are no guides</code> with <code>lists the guides, with their summaries, before the topics</code>. It checks the <code>help-guide-link-&lt;slug&gt;</code> texts and <code>href</code>s in order, each guide's <code>.link-list-summary</code>, and that <code>help-guides-heading</code> comes before <code>help-topics-heading</code>.</li>
+      <li><code>page-title-strategy.service.spec.ts</code>: <code>gives guide pages a trailing-slash canonical</code> (<code>canonicalUrlFor('/guides/split-restaurant-bill')</code> → <code>'https://pipsplit.com/guides/split-restaurant-bill/'</code>).</li>
+    </ul>
+  </li>
+  <li class="step">Run <code>pnpm test:area help shell --unit</code>; expect the new and changed tests to FAIL for missing guides and the missing redirect, and nothing else.</li>
+  <li class="step">Write the three guide files, append them in <code>articles.ts</code>, and add <code>{ path: 'guides/**', redirectTo: 'help' }</code> after the <code>help/**</code> entry. If the <code>'/guides'</code> case still fails, add <code>{ path: 'guides', redirectTo: 'help', pathMatch: 'full' }</code> before it. Update the <code>/help</code> description in <code>app.routes.ts</code> (see Decisions).</li>
+  <li class="step">Run <code>pnpm test:area help shell --unit</code>; expect PASS.</li>
+  <li class="step">Scan the four new or changed content files for invisible or control characters. Expect 0 outside tab, LF and CR.</li>
+  <li class="step">Build check: <code>ng build</code>, then <code>node scripts/generate-sitemap.js</code>. Expect:
+    <ul>
+      <li>"Prerendered 17 static routes".</li>
+      <li>Each <code>dist/browser/guides/&lt;slug&gt;/index.html</code> has exactly one canonical (<code>https://pipsplit.com/guides/&lt;slug&gt;/</code>), the guide's <code>&lt;h1&gt;</code> and its <code>og:title</code>.</li>
+      <li><code>dist/browser/sitemap.xml</code> lists 17 URLs: the 14 from release 1 plus the three <code>/guides/&lt;slug&gt;/</code>.</li>
+    </ul>
+  </li>
+  <li class="step">Draft comparison (a throwaway script in the scratchpad, using <code>jsdom</code> from the repo's <code>node_modules</code> via <code>createRequire</code>):
+    <ul>
+      <li>From each draft <code>article#guide-*</code>, remove <code>h1</code>, <code>.mycall</code>, <code>.words</code>, <code>figure</code>, <code>.cta</code> and <code>.related</code>.</li>
+      <li>From each prerendered <code>[data-testid="article"]</code>, remove <code>h1</code>, <code>figure</code>, <code>[data-testid="article-cta"]</code>, <code>[data-testid="article-related"]</code> and <code>[data-testid="article-back-link"]</code>.</li>
+      <li>Collapse whitespace on both and compare them. Separately, compare each figure's alt and caption, and the CTA's text and label.</li>
+    </ul>
+    Expect all three guides identical. On a mismatch, print about 40 characters of context and fix the transcription, never the draft.</li>
+  <li class="step">Commit: <code>feat(help): three scenario guides (household bills, group trips, restaurant bills)</code>.</li>
+</ol>
+
+<h2>Task 3: End-to-end journeys and full verification</h2>
+<p><strong>Files:</strong> create <code>e2e/help/guides.spec.ts</code>; modify <code>e2e/help/help-topics.spec.ts</code> (delete the <code>help-guides-heading</code> <code>toHaveCount(0)</code> line in "should open a topic from the hub").</p>
+<p>Describe <code>'Guides'</code>, tagged <code>['@help']</code>, with <code>test.use({ reducedMotion: 'reduce' })</code>. Header comment: public pages, no seed data. Tests:</p>
+<ul>
+  <li><code>should open a guide from the hub and follow its call to action</code>:
+    <ul>
+      <li>On <code>/help</code>, <code>help-guides-heading</code> is visible and the links in <code>help-guide-list</code> have the three titles in order.</li>
+      <li>Click <code>help-guide-link-split-restaurant-bill</code>. Expect the URL to end <code>/guides/split-restaurant-bill</code>, <code>article-title</code> "How to split a restaurant bill", the page title "PipSplit | How to split a restaurant bill", and <code>getByRole('table', { name: 'What each person pays' })</code> visible.</li>
+      <li>Click <code>article-cta-link</code>. Expect the URL to end <code>/split</code> and the title to match <code>/PipSplit.*Split Expense/</code>.</li>
+    </ul>
+  </li>
+  <li><code>should load every screenshot at its stated size</code>: for each guide slug, <code>page.goto('/guides/&lt;slug&gt;/')</code> and expect at least one image (2, 1 and 2). For each <code>[data-testid="article"] img</code>, <code>scrollIntoViewIfNeeded()</code>, then <code>expect.poll</code> its <code>naturalWidth</code> and <code>naturalHeight</code> to equal its <code>width</code> and <code>height</code> attributes.</li>
+  <li><code>should go from a guide's related links to the help topic</code>: open <code>/guides/split-group-trip-costs/</code> and click <code>article-related-link-vacation-rentals</code>. Expect <code>article-title</code> "Vacation rentals" and the URL to end <code>/help/vacation-rentals</code>.</li>
+  <li><code>should keep wide tables inside the page on a phone</code>: viewport 390×844, open <code>/guides/split-group-trip-costs/</code> and wait for <code>article-title</code>. Expect <code>getByTestId('main-content')</code>'s <code>scrollWidth</code> to be at most its <code>clientWidth</code>, and <code>document.documentElement.scrollWidth</code> at most <code>innerWidth</code>.</li>
+</ul>
+<ol>
+  <li class="step">Write the spec and the one-line change.</li>
+  <li class="step">Run <code>pnpm test:area --check</code>; expect PASS, with the e2e count up by 4.</li>
+  <li class="step">Run <code>pnpm test:area help shell</code> in the background; expect every step PASS. That includes <code>e2e/help/help.spec.ts</code>, <code>help-topics.spec.ts</code> and <code>e2e/tours/tours.spec.ts</code>, all unchanged apart from the deleted line.</li>
+  <li class="step">Run <code>pnpm test</code> (the whole unit suite); expect only the known expected failures.</li>
+  <li class="step">Open <code>/guides/split-group-trip-costs/</code> in light and dark themes and at phone width, and look at the tables, figures, inline code and related links; fix any style problems in <code>styles.scss</code>.</li>
+  <li class="step">Commit: <code>test(help): e2e journeys for the scenario guides</code>.</li>
+</ol>
+
+<h2>After this plan</h2>
+<p>The release goes out through the usual dev → release PR. After it deploys, resubmit the sitemap in Search Console so Google finds the three guide URLs.</p>
+
+</body>
+</html>

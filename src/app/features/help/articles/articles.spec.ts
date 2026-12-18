@@ -17,6 +17,17 @@ describe('ARTICLES', () => {
   });
 
   const topics = () => ARTICLES.filter((a) => a.kind === 'topic');
+  const guides = () => ARTICLES.filter((a) => a.kind === 'guide');
+
+  /** Every string anywhere in an article's blocks, with the key it sits under. */
+  const stringsIn = (value: unknown, key = ''): [string, string][] => {
+    if (typeof value === 'string') return [[key, value]];
+    if (Array.isArray(value)) return value.flatMap((v) => stringsIn(v, key));
+    if (value && typeof value === 'object') {
+      return Object.entries(value).flatMap(([k, v]) => stringsIn(v, k));
+    }
+    return [];
+  };
 
   it('every helpSection block names an existing section', () => {
     const missing = ARTICLES.flatMap(sectionIdsOf).filter(
@@ -47,7 +58,7 @@ describe('ARTICLES', () => {
     }
   });
 
-  it('lists the seven topics in hub order and no guides', () => {
+  it('lists the seven topics, then the three guides, in hub order', () => {
     expect(topics().map((a) => a.slug)).toEqual([
       'getting-started',
       'adding-expenses',
@@ -57,11 +68,18 @@ describe('ARTICLES', () => {
       'quick-split',
       'troubleshooting',
     ]);
-    expect(ARTICLES.filter((a) => a.kind === 'guide')).toEqual([]);
+    expect(guides().map((a) => a.slug)).toEqual([
+      'split-bills-with-roommates',
+      'split-group-trip-costs',
+      'split-restaurant-bill',
+    ]);
+    expect(ARTICLES.findIndex((a) => a.kind === 'guide')).toBe(
+      topics().length
+    );
   });
 
-  it('gives every topic an intro paragraph first', () => {
-    for (const article of topics()) {
+  it('gives every article an intro paragraph first', () => {
+    for (const article of ARTICLES) {
       expect(article.blocks[0]?.type).toBe('paragraph');
     }
   });
@@ -70,6 +88,71 @@ describe('ARTICLES', () => {
     for (const article of topics()) {
       expect(article.ogTitle).toBe(`${article.title} – PipSplit Help`);
     }
+  });
+
+  it("titles every guide's og:title as a PipSplit page", () => {
+    for (const article of guides()) {
+      expect(article.ogTitle).toMatch(/^\S.* – PipSplit$/);
+    }
+  });
+
+  it('names only existing articles in related links', () => {
+    const slugsOf = (kind: Article['kind']) =>
+      new Set(ARTICLES.filter((a) => a.kind === kind).map((a) => a.slug));
+    const topicSlugs = slugsOf('topic');
+    const guideSlugs = slugsOf('guide');
+
+    for (const article of ARTICLES) {
+      for (const block of article.blocks) {
+        if (block.type !== 'related') continue;
+        expect(block.topics.filter((s) => !topicSlugs.has(s))).toEqual([]);
+        expect((block.guides ?? []).filter((s) => !guideSlugs.has(s))).toEqual(
+          []
+        );
+      }
+    }
+  });
+
+  it('gives every table row one cell per column', () => {
+    for (const article of ARTICLES) {
+      for (const block of article.blocks) {
+        if (block.type !== 'table') continue;
+        for (const row of block.rows) {
+          expect(row.cells, `${article.slug}: ${block.caption}`).toHaveLength(
+            block.columns.length
+          );
+        }
+      }
+    }
+  });
+
+  it('keeps markup and HTML entities out of article text', () => {
+    const suspect = ARTICLES.flatMap((article) =>
+      stringsIn(article.blocks)
+        .map(([, text]) => text)
+        .filter((text) => /[<>]|&[a-z]+;|\\u[0-9a-f]{4}/i.test(text))
+    );
+
+    expect(suspect).toEqual([]);
+  });
+
+  it('points no guide at the register page', () => {
+    const paths = guides().flatMap((article) =>
+      stringsIn(article.blocks)
+        .filter(([key]) => key === 'path')
+        .map(([, path]) => path)
+    );
+
+    expect(paths.length).toBeGreaterThan(0);
+    expect(paths.filter((path) => path.startsWith('/auth'))).toEqual([]);
+  });
+
+  it('gives only the restaurant guide a call to action', () => {
+    const withCta = ARTICLES.filter((article) =>
+      article.blocks.some((block) => block.type === 'callToAction')
+    ).map((article) => article.slug);
+
+    expect(withCta).toEqual(['split-restaurant-bill']);
   });
 
   it('troubleshooting ends with the report form', () => {

@@ -5,8 +5,66 @@
  */
 export type ArticleKind = 'guide' | 'topic';
 
+/** A run of inline text: plain, bold, code, or a link to an app route. */
+export type InlineSegment =
+  | string
+  | { strong: string }
+  | { code: string }
+  | { link: string; path: string };
+
+/** Inline text: a plain string, or segments for bold, code and links. */
+export type RichText = string | readonly InlineSegment[];
+
+/** The feature-tour screenshots (src/assets/images/feature-tour/<name>-desktop.png). */
+export type FeatureTourImage =
+  | 'and-more'
+  | 'expenses'
+  | 'proportional'
+  | 'receipt-scan'
+  | 'settle-up'
+  | 'split-methods'
+  | 'vacation-rental';
+
+/** An example table column; columns[0] holds each row's header cell. */
+export interface TableColumn {
+  label: string;
+  /** Money or counts: end-aligned. */
+  numeric: boolean;
+}
+
+export interface TableRow {
+  cells: readonly string[];
+  /** A summing row, set off from the rows above it. */
+  total?: boolean;
+}
+
 export type ArticleBlock =
-  | { type: 'paragraph'; text: string }
+  | { type: 'paragraph'; text: RichText }
+  /** A section heading (an h2). */
+  | { type: 'heading'; text: string }
+  | { type: 'list'; ordered?: boolean; items: readonly RichText[] }
+  | {
+      type: 'table';
+      caption: string;
+      columns: readonly TableColumn[];
+      rows: readonly TableRow[];
+    }
+  /** A desktop feature-tour screenshot, at its own pixel size. */
+  | {
+      type: 'image';
+      name: FeatureTourImage;
+      width: number;
+      height: number;
+      alt: string;
+      caption: string;
+    }
+  | { type: 'callToAction'; text: string; label: string; path: string }
+  /** Links to other articles, by slug. */
+  | {
+      type: 'related';
+      topics: readonly string[];
+      guides?: readonly string[];
+    }
   /** An existing help section, the same text the in-app help dialog shows. */
   | { type: 'helpSection'; sectionId: string }
   /** The Report an Issue form. */

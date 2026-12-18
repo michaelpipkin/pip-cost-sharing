@@ -4,8 +4,8 @@ import { ARTICLES } from './articles';
 
 /**
  * One route per article, so each page has its own title, description and
- * prerendered HTML (app.routes.server.ts), followed by a catch-all that sends
- * a mistyped or retired help address to the Help page.
+ * prerendered HTML (app.routes.server.ts), followed by catch-alls that send a
+ * mistyped or retired help or guide address to the Help page.
  */
 export const ARTICLE_ROUTES: Routes = [
   ...ARTICLES.map((article) => ({
@@ -20,4 +20,5 @@ export const ARTICLE_ROUTES: Routes = [
     },
   })),
   { path: 'help/**', redirectTo: 'help' },
+  { path: 'guides/**', redirectTo: 'help' },
 ];

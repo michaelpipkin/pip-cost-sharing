@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, UrlTree } from '@angular/router';
 import { MatDialogRef } from '@angular/material/dialog';
 import { FeatureTourDialogComponent } from './feature-tour-dialog.component';
 import { FEATURE_TOUR_SLIDES } from './feature-tour-slides';
@@ -192,6 +192,48 @@ describe('FeatureTourDialogComponent', () => {
       component.finish('done');
       expect(mockDialogRef.close).toHaveBeenCalled();
       expect(router.navigateByUrl).not.toHaveBeenCalled();
+    });
+
+    // The tour ends by pointing to the Help page (owner, 2026-12-18).
+    it('should point to the Help page on the last slide, signed in or out', async () => {
+      for (const signedIn of [false, true]) {
+        if (signedIn) mockUserStore.user.set(mockUser());
+        component.goTo(lastIndex);
+        await render();
+
+        const help = byTestId('feature-tour-help');
+        expect(
+          help.nativeElement.textContent.replace(/\s+/g, ' ').trim(),
+          `signed in: ${signedIn}`
+        ).toBe(
+          'Visit the Help page for more information and to see detailed guides.'
+        );
+        const link = byTestId('feature-tour-help-link').nativeElement;
+        expect(link.textContent.trim()).toBe('Help page');
+        expect(link.getAttribute('href')).toBe('/help');
+      }
+    });
+
+    it('should not mention the Help page before the last slide', async () => {
+      component.goTo(lastIndex - 1);
+      await render();
+      expect(byTestId('feature-tour-help')).toBeNull();
+    });
+
+    it('should close the tour and open the Help page from its link', async () => {
+      component.goTo(lastIndex);
+      await render();
+
+      byTestId('feature-tour-help-link').nativeElement.click();
+
+      expect(mockDialogRef.close).toHaveBeenCalled();
+      expect(mockAnalytics.logEvent).toHaveBeenCalledWith('feature_tour_cta', {
+        target: 'help',
+      });
+      // One navigation: the link's own, not a second one from finish().
+      expect(router.navigateByUrl).toHaveBeenCalledTimes(1);
+      const [url] = vi.mocked(router.navigateByUrl).mock.calls[0]!;
+      expect(router.serializeUrl(url as UrlTree)).toBe('/help');
     });
   });
 });
