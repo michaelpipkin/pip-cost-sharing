@@ -130,20 +130,20 @@
 <p><strong>Troubleshooting page (owner's choice):</strong> the Report an Issue form is extracted into a shared component and shown on both <code>/help</code> and <code>/help/troubleshooting/</code>, directly below the troubleshooting text, so "the Report an Issue form below" stays true. <code>AppCheckErrorDialogComponent.goToHelp()</code> navigates to <code>/help/troubleshooting/</code> (update its comment). The form's behaviour and test ids do not change; if both copies need distinct test ids, the builder may scope them by container rather than renaming.</p>
 
 <h3>5.3 Scenario guides (<code>/guides/&lt;slug&gt;/</code>)</h3>
-<p>Claude drafts the copy and the owner reviews it before merge <span class="call">[my call]</span>. Each guide is about 700–1,000 words in plain, practical language. It is written for someone searching the question, not someone who already knows PipSplit: first the ways people usually split this kind of cost and their trade-offs, then a worked example with real numbers, then how PipSplit handles it, then a call to action. Slugs are worded like the searches they target <span class="call">[my call]</span>.</p>
+<p>Claude drafts the copy and the owner reviews it before merge <span class="call">[my call]</span>. Each guide is about 700–1,000 words in plain, practical language. It is written for someone searching the question, not someone who already knows PipSplit: first the ways people usually split this kind of cost and their trade-offs, then a worked example with real numbers, then how PipSplit handles it. Only the restaurant guide ends with a call to action, to Quick split. No guide points at the register page (owner, 2026-12-17): most people who open the Help page have registered already, and the Home page tour is what speaks to people who haven't. Slugs are worded like the searches they target <span class="call">[my call]</span>.</p>
 <table>
   <tr><th>Slug</th><th>Covers</th><th>Worked example</th><th>Call to action</th></tr>
   <tr>
     <td><code>split-bills-with-roommates</code></td>
     <td>Roommates and partners: equal splits, splitting by income (percentage), by room size (shares); recurring bills (memorized expenses); categories; settling up monthly.</td>
     <td>A month of rent, utilities and groceries for a household, split by room size, plus a partner pair split by income.</td>
-    <td>Create a free account (<code>/auth/register</code>).</td>
+    <td>None: it ends with its related links (owner, 2026-12-17).</td>
   </tr>
   <tr>
     <td><code>split-group-trip-costs</code></td>
     <td>Who paid for what, splitting a rental by nights and rooms, receipts on the go, settling up at the end.</td>
     <td>A rental where guests stay different numbers of nights, plus shared groceries and a car.</td>
-    <td>Create a free account.</td>
+    <td>None: it ends with its related links (owner, 2026-12-17).</td>
   </tr>
   <tr>
     <td><code>split-restaurant-bill</code></td>

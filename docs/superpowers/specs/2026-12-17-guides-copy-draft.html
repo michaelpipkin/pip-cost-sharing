@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scenario guides: copy draft for review (release 2)</title>
+<style>
+  body { font-family: "Open Sans", Segoe UI, Arial, sans-serif; color: #1b1b1b; background: #f6f8f2; margin: 0; line-height: 1.55; }
+  main { max-width: 820px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+  h1.doc { font-size: 1.6rem; margin-bottom: 0.25rem; }
+  .note { background: #fff; border-left: 4px solid #0d5c0d; padding: 0.75rem 1rem; margin: 1rem 0; }
+  .meta { background: #e8eee0; border-radius: 6px; padding: 0.75rem 1rem; font-size: 0.9rem; margin: 2.5rem 0 1rem; }
+  .meta dt { font-weight: 600; float: left; clear: left; width: 9.5rem; }
+  .meta dd { margin: 0 0 0.35rem 10rem; }
+  article { background: #fff; border-radius: 8px; padding: 1.25rem 1.5rem 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  article h1 { font-size: 1.5rem; margin-top: 0.25rem; }
+  article h2 { font-size: 1.15rem; margin-top: 1.75rem; }
+  article p, article li { max-width: 75ch; }
+  table { border-collapse: collapse; margin: 0.75rem 0 1rem; font-size: 0.92rem; }
+  caption { text-align: left; font-weight: 600; padding-bottom: 0.35rem; }
+  th, td { border-bottom: 1px solid #d5dccb; padding: 0.35rem 0.7rem; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { background: #0d5c0d; color: #fff; }
+  tr.total td { font-weight: 600; border-top: 2px solid #0d5c0d; }
+  figure { margin: 1rem 0; }
+  figure img { max-width: 100%; height: auto; border: 1px solid #d5dccb; border-radius: 4px; }
+  figcaption { font-size: 0.82rem; color: #555; }
+  .cta { margin: 1.75rem 0 0.5rem; padding: 1rem; background: #e8eee0; border-radius: 6px; }
+  .cta a { display: inline-block; background: #0d5c0d; color: #fff; padding: 0.5rem 1.1rem; border-radius: 20px; text-decoration: none; font-weight: 600; }
+  .related { font-size: 0.92rem; }
+  .mycall { font-size: 0.8rem; background: #fff3c4; padding: 0 0.3rem; border-radius: 3px; }
+  .words { font-size: 0.82rem; color: #555; }
+</style>
+</head>
+<body>
+<main>
+
+<h1 class="doc">Scenario guides: copy draft for review</h1>
+<p>Release 2 of <a href="2026-12-17-help-center-and-guides-design.html">the help center and guides design</a> (section 5.3). Status: <strong>draft, awaiting the owner's review</strong>. Nothing here is in the app yet.</p>
+
+<div class="note">
+  <p><strong>What to review:</strong> the wording, the examples and the claims about PipSplit. Each guide follows the design's order: the usual ways people split this kind of cost, a worked example with real numbers, how PipSplit handles it. Only the restaurant guide ends with a call to action, to Quick split.</p>
+  <p><strong>How the numbers were checked:</strong> every split, total and settle-up payment was computed with the app's own logic, not by hand. That covers the allocation functions in <code>scripts/db/allocation.ts</code> (ported from <code>AllocationUtilsService</code>), a copy of <code>RentalUtilsService.computeShares</code>, and a copy of the Summary page's Fewest Transfers algorithm. Each example adds up exactly to its total.</p>
+  <p><strong>Layout:</strong> each element maps to a block type the article page will need in release 2: heading, paragraph, list, table, image (an existing feature-tour screenshot), call to action (restaurant guide only) and related links. The screenshots show the app's own sample data, not these examples, so the captions and alt text describe what is actually in them.</p>
+  <p>You reviewed the choices on 2026-12-17. The decisions are listed at the end, and the notes beside the links show what they were settled as.</p>
+</div>
+
+<!-- ===================================================== GUIDE 1 -->
+<div class="meta">
+  <dl>
+    <dt>URL</dt><dd><code>/guides/split-bills-with-roommates/</code></dd>
+    <dt>Hub title</dt><dd>How to split household bills with roommates or a partner</dd>
+    <dt>Hub summary</dt><dd>Even splits, splitting by room size or income, recurring bills, and settling up each month.</dd>
+    <dt>Meta description</dt><dd>How to split rent, utilities and groceries fairly with roommates or a partner: evenly, by room size or by income, with a worked example.</dd>
+    <dt>Social title</dt><dd>How to split household bills with roommates – PipSplit</dd>
+    <dt>Images</dt><dd><code>split-methods</code>, <code>settle-up</code></dd>
+  </dl>
+</div>
+
+<article id="guide-roommates">
+<h1>How to split household bills with roommates or a partner</h1>
+
+<p>Sharing a home means sharing the bills: rent, electricity, internet, groceries, the occasional plumber. Most households start by splitting everything down the middle, and that works until it doesn't. One person has the bigger bedroom, someone works from home and runs the heat all day, or one partner earns a lot more than the other. This guide covers the common ways to divide household costs, walks through a month of real numbers, and shows how to keep track without a spreadsheet.</p>
+
+<h2>Three ways to split a shared bill</h2>
+<p><strong>Split it evenly.</strong> Everyone pays the same share. It's simple, it feels fair when everyone uses about the same amount, and nobody has to do any math. It's the right default for things like internet, cleaning supplies and shared groceries.</p>
+<p><strong>Split by shares, for example by room size.</strong> When the rooms aren't equal, the rent usually shouldn't be either. Give each person a number of shares that reflects what they get: say 1.5 shares for the primary bedroom with its own bathroom and 1 share for each standard room. Shares work like a ratio, so nobody has to turn them into percentages. Some households base the shares on square footage instead, which works just as well.</p>
+<p><strong>Split by percentage, for example by income.</strong> Couples often split shared costs by income, so each person puts in the same proportion of what they earn. If one partner earns 60% of the household income, they pay 60% of the shared bills. Mixing methods is common too: rent by income, groceries evenly.</p>
+<p>Whichever you choose, agree on it up front and write it down. Most money arguments in a shared home are about surprises, not amounts.</p>
+
+<h2>Example: a month for three roommates</h2>
+<p>Maya, Jordan and Sam share a three-bedroom apartment. Maya has the primary bedroom with its own bathroom, so they agree that Maya carries 1.5 shares of the rent and the other two 1 share each. Utilities and groceries they split evenly. This month:</p>
+<ul>
+  <li>Maya paid the rent: $2,450.</li>
+  <li>Jordan paid the electricity ($126) and the internet ($75): $201.</li>
+  <li>Sam did the big grocery run: $312.60.</li>
+</ul>
+
+<table>
+  <caption>Each person's share this month</caption>
+  <thead><tr><th></th><th>Maya</th><th>Jordan</th><th>Sam</th></tr></thead>
+  <tbody>
+    <tr><td>Rent (1.5 : 1 : 1 shares)</td><td>$1,050.00</td><td>$700.00</td><td>$700.00</td></tr>
+    <tr><td>Utilities (even)</td><td>$67.00</td><td>$67.00</td><td>$67.00</td></tr>
+    <tr><td>Groceries (even)</td><td>$104.20</td><td>$104.20</td><td>$104.20</td></tr>
+    <tr class="total"><td>Share</td><td>$1,221.20</td><td>$871.20</td><td>$871.20</td></tr>
+    <tr><td>Paid</td><td>$2,450.00</td><td>$201.00</td><td>$312.60</td></tr>
+    <tr class="total"><td>Balance</td><td>is owed $1,228.80</td><td>owes $670.20</td><td>owes $558.60</td></tr>
+  </tbody>
+</table>
+
+<p>Maya paid $1,228.80 more than Maya's share, and Jordan and Sam owe it between them. Settling each pair separately takes three payments: Jordan pays Maya $633.00, Jordan pays Sam $37.20, and Sam pays Maya $595.80. Netting everything out takes two: Jordan pays Maya $670.20 and Sam pays Maya $558.60. Everyone ends up in the same place either way, with one less payment.</p>
+
+<h2>Example: a couple splitting by income</h2>
+<p>Alex earns $78,000 a year and Priya earns $52,000. Together that's $130,000, so Alex earns 60% of it and Priya 40%, and they split shared costs the same way. Of a $1,850 mortgage payment, Alex pays $1,110 and Priya $740. Of $640 in groceries, Alex pays $384 and Priya $256. If their incomes change, they change the percentages from then on.</p>
+
+<h2>How PipSplit handles it</h2>
+<p>PipSplit is a free app for exactly this, on the web and on Android. You create a group for your household and add everyone in it. Housemates who don't want an account can still be added by name, and you can invite them by email later.</p>
+<ul>
+  <li><strong>Every expense gets its own split.</strong> When you add an expense, you choose who's in on it and how to divide it: evenly, by amount, by percentage or by shares. PipSplit works out each person's amount and places any leftover cent, so the split always adds up to the total.</li>
+  <li><strong>Recurring bills take seconds.</strong> Save the rent or the internet bill as a memorized expense with its split already set. Each month, click + next to it and the expense form opens filled in: check the amount and date, then save.</li>
+  <li><strong>Categories show where the money goes.</strong> Tag expenses as rent, utilities or groceries, and the Summary page breaks down what each person owes by category.</li>
+  <li><strong>Settling up is one screen.</strong> At the end of the month, set the date range on the Summary page. It shows what each pair owes and a Fewest Transfers table: the smallest set of payments that settles everyone, like the two payments above. If housemates add their Venmo, PayPal, Cash App or Zelle handles to their account, those show up when someone pays, and marking a payment records it in the group's history. PipSplit doesn't move money itself; you pay each other however you normally would.</li>
+</ul>
+
+<figure>
+  <img src="../../../src/assets/images/feature-tour/split-methods-desktop.png" width="602" height="607" loading="lazy"
+       alt="PipSplit's split form dividing $96.00 by shares: Alice has 2 shares (50%, $48.00), and Bob and Charlie have 1 share each (25%, $24.00 each).">
+  <figcaption>Splitting by shares: a 2 : 1 : 1 ratio, with each person's percentage and amount worked out.</figcaption>
+</figure>
+<figure>
+  <img src="../../../src/assets/images/feature-tour/settle-up-desktop.png" width="540" height="744" loading="lazy"
+       alt="PipSplit's Summary page for a group: a table of what each pair of members owes, and below it a Fewest Transfers Settlement table with the payments that settle the whole group.">
+  <figcaption>The Summary page, with the Fewest Transfers table below what each pair owes.</figcaption>
+</figure>
+
+<h2>Tips for keeping the peace</h2>
+<ul>
+  <li>Add expenses when they happen, not at the end of the month. It takes less time than reconstructing a month from bank statements.</li>
+  <li>Attach the receipt or bill to the expense (a photo or a PDF) so nobody has to ask what it was for.</li>
+  <li>Pick a settle-up day, like the first of the month, and use the same date range each time so every month settles on its own.</li>
+  <li>Revisit the split when something changes: a new roommate, a raise, someone moving into the bigger room.</li>
+</ul>
+
+<p class="related"><strong>Related help:</strong> Getting started: groups, members &amp; categories (<code>/help/getting-started/</code>) · Recurring expenses (<code>/help/recurring-expenses/</code>) · Settling up (<code>/help/settling-up/</code>)</p>
+<p class="words" data-guide-words="guide-roommates"></p>
+</article>
+
+<!-- ===================================================== GUIDE 2 -->
+<div class="meta">
+  <dl>
+    <dt>URL</dt><dd><code>/guides/split-group-trip-costs/</code></dd>
+    <dt>Hub title</dt><dd>How to split costs on a group trip</dd>
+    <dt>Hub summary</dt><dd>Who paid for what, splitting a rental by nights and rooms, and settling up when you get home.</dd>
+    <dt>Meta description</dt><dd>How to split a group trip fairly: track who paid for what, split a vacation rental by nights stayed, share groceries and the car, and settle up in fewer payments.</dd>
+    <dt>Social title</dt><dd>How to split costs on a group trip – PipSplit</dd>
+    <dt>Images</dt><dd><code>vacation-rental</code></dd>
+  </dl>
+</div>
+
+<article id="guide-trip">
+<h1>How to split costs on a group trip</h1>
+
+<p>Group trips are expensive in a particular way: lots of costs, paid by different people at different times, often for different parts of the group. One person books the house months ahead, someone else covers the groceries, and the rental car only matters to the four people who rode in it. By the last day, nobody is quite sure who's even. A little planning before you leave, and a fair way to split the big costs, solves most of it.</p>
+
+<h2>Decide how you'll split before you go</h2>
+<ul>
+  <li><strong>Who pays for the big things.</strong> Usually one person puts the rental on a card. That's fine, as long as everyone agrees that every cost gets written down when it's paid.</li>
+  <li><strong>What's shared and what's personal.</strong> The rental and the groceries are group costs; souvenirs and the extra round at the bar aren't. Settle the gray areas, like meals out, before the first one.</li>
+  <li><strong>What to do about partial stays.</strong> If someone arrives a day late or leaves early, an even split of the rental charges them for nights they weren't there. Splitting by nights stayed is fairer, and easy once you see how it works.</li>
+</ul>
+
+<h2>Splitting a rental by nights stayed</h2>
+<p>The fairest common method is to divide each night's cost among the people who stayed that night. Take a four-night rental that costs $1,600, or $400 a night, shared by five friends. Ana, Ben and Chris stay all four nights. Dee arrives in time for the second night. Eli stays the first two nights only.</p>
+
+<table>
+  <caption>Who stayed each night</caption>
+  <thead><tr><th>Night</th><th>Who stayed</th><th>Cost each</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td style="text-align:left">Ana, Ben, Chris, Eli</td><td>$100.00</td></tr>
+    <tr><td>2</td><td style="text-align:left">All five</td><td>$80.00</td></tr>
+    <tr><td>3</td><td style="text-align:left">Ana, Ben, Chris, Dee</td><td>$100.00</td></tr>
+    <tr><td>4</td><td style="text-align:left">Ana, Ben, Chris, Dee</td><td>$100.00</td></tr>
+  </tbody>
+</table>
+
+<p>Adding up each person's nights gives Ana, Ben and Chris $380 each, Dee $280 and Eli $180: exactly $1,600. Nobody pays for a night they missed, and on the busiest night everyone pays a little less.</p>
+<p>Rooms can matter too. If a couple gets the primary suite while someone else sleeps on the sofa bed, you can weight the rooms: rate the suite at 1.5 and the sofa bed at 0.5, compared with 1 for a standard room. Each night's cost is then divided by room, and each room's part is split among whoever is in it that night, so two people sharing the suite each pay less than one person who has it alone.</p>
+
+<h2>Example: the rest of the trip</h2>
+<p>The rental is the biggest cost, but rarely the only one. On this trip, Ana paid for the house. Ben bought $243 of groceries for all five. Chris rented a car for $210 and spent $54 on gas, and only Ana, Ben, Chris and Dee used it, since Eli drove separately.</p>
+
+<table>
+  <caption>The whole trip</caption>
+  <thead><tr><th></th><th>Ana</th><th>Ben</th><th>Chris</th><th>Dee</th><th>Eli</th></tr></thead>
+  <tbody>
+    <tr><td>Rental (by nights)</td><td>$380.00</td><td>$380.00</td><td>$380.00</td><td>$280.00</td><td>$180.00</td></tr>
+    <tr><td>Groceries (5 ways)</td><td>$48.60</td><td>$48.60</td><td>$48.60</td><td>$48.60</td><td>$48.60</td></tr>
+    <tr><td>Car and gas (4 ways)</td><td>$66.00</td><td>$66.00</td><td>$66.00</td><td>$66.00</td><td>–</td></tr>
+    <tr class="total"><td>Share</td><td>$494.60</td><td>$494.60</td><td>$494.60</td><td>$394.60</td><td>$228.60</td></tr>
+    <tr><td>Paid</td><td>$1,600.00</td><td>$243.00</td><td>$264.00</td><td>–</td><td>–</td></tr>
+    <tr class="total"><td>Balance</td><td>is owed $1,105.40</td><td>owes $251.60</td><td>owes $230.60</td><td>owes $394.60</td><td>owes $228.60</td></tr>
+  </tbody>
+</table>
+
+<p>Settling up takes four payments, all to Ana: Dee pays $394.60, Ben $251.60, Chris $230.60 and Eli $228.60. Ben and Chris don't need to pay each other back for the groceries and the gas separately, because netting it all out takes care of that.</p>
+
+<h2>How PipSplit handles it</h2>
+<ul>
+  <li><strong>One group for the trip.</strong> Create a group, choose the currency you'll be spending in, and add everyone, whether or not they have an account.</li>
+  <li><strong>Add costs as they happen.</strong> From your phone, take a photo of a receipt and PipSplit reads the total, tax, tip and line items, so you can assign items to the people who bought them and split the rest.</li>
+  <li><strong>A rental wizard for partial stays.</strong> Enter the rental's cost and number of nights, uncheck the nights each person missed and, if you like, give rooms different rates. PipSplit turns the result into a split you can review before saving, and you can reopen the grid later if plans change.</li>
+  <li><strong>Split anything else among just the people involved,</strong> evenly, by amount, by percentage or by shares.</li>
+  <li><strong>Settle up when you're home.</strong> The Summary page's Fewest Transfers table shows the smallest set of payments that settles the whole group, and Settle Group marks everything paid once those payments are made. You can also email a payment request, in one go, to everyone who owes money and has an account.</li>
+</ul>
+
+<figure>
+  <img src="../../../src/assets/images/feature-tour/vacation-rental-desktop.png" width="436" height="798" loading="lazy"
+       alt="PipSplit's Vacation Rental grid for a three-night stay costing $1,450: four guests, a checkbox for each night each guest stayed, and each guest's shares and amount, from $160.71 to $564.28.">
+  <figcaption>The rental grid: uncheck the nights someone wasn't there, and the shares and amounts update.</figcaption>
+</figure>
+
+<p>Only need to split a single rental, not a whole trip? <a href="#">Quick split</a> has the same night-by-night grid and needs no account. <span class="mycall">links to /split</span></p>
+
+<h2>Tips</h2>
+<ul>
+  <li>Log costs the same day. Reconstructing a week of spending from card statements on the drive home is nobody's idea of fun.</li>
+  <li>Agree on the rental split before anyone books, especially if some people are coming for part of the trip.</li>
+  <li>Settle up within a week of getting home, while everyone still remembers the details.</li>
+</ul>
+
+<p class="related"><strong>Related help:</strong> Vacation rentals (<code>/help/vacation-rentals/</code>) · Adding expenses, including receipt scanning (<code>/help/adding-expenses/</code>) · Settling up (<code>/help/settling-up/</code>)<br>
+<strong>Related guide:</strong> How to split a restaurant bill (<code>/guides/split-restaurant-bill/</code>)</p>
+<p class="words" data-guide-words="guide-trip"></p>
+</article>
+
+<!-- ===================================================== GUIDE 3 -->
+<div class="meta">
+  <dl>
+    <dt>URL</dt><dd><code>/guides/split-restaurant-bill/</code></dd>
+    <dt>Hub title</dt><dd>How to split a restaurant bill</dd>
+    <dt>Hub summary</dt><dd>Splitting evenly or by what you ordered, sharing appetizers, and dividing tax and tip fairly.</dd>
+    <dt>Meta description</dt><dd>How to split a restaurant bill fairly: evenly or by what you ordered, with shared appetizers and tax and tip split in proportion. Free calculator, no sign-up.</dd>
+    <dt>Social title</dt><dd>How to split a restaurant bill – PipSplit</dd>
+    <dt>Images</dt><dd><code>proportional</code>, <code>receipt-scan</code></dd>
+  </dl>
+</div>
+
+<article id="guide-restaurant">
+<h1>How to split a restaurant bill</h1>
+
+<p>The check arrives and everyone reaches for the calculator on their phone. Splitting a restaurant bill is a small problem, but it comes up all the time, and the quick answer of dividing by the number of people isn't always fair. Here's how to choose a method, what to do about shared dishes, tax and tip, and a worked example with real numbers.</p>
+
+<h2>Split evenly, or pay for what you ordered?</h2>
+<p><strong>Splitting evenly</strong> is fast, and it's the right call when everyone ordered about the same, or when the same group eats out together often and it evens out over time. It's less fair when orders differ a lot: whoever had a salad and water ends up helping to pay for someone else's steak and cocktails.</p>
+<p><strong>Paying for what you ordered</strong> is the fairest method, but it's easy to get the details wrong. Adding up your own items isn't enough, because the bill also includes things that belong to everyone: shared dishes, tax and tip.</p>
+
+<h2>Shared dishes, tax and tip</h2>
+<ul>
+  <li><strong>Shared dishes</strong>, like appetizers, a bottle of wine for the table or desserts passed around, are split evenly among the people who shared them.</li>
+  <li><strong>Tax and tip</strong> are split in proportion to what each person spent. If your food was 30% of the bill, you pay 30% of the tax and tip. That's how the tax was charged in the first place, and a tip is usually a percentage of the bill anyway.</li>
+</ul>
+<p>Splitting tax and tip evenly instead quietly charges light eaters more than their share and heavy orderers less.</p>
+
+<h2>Example: dinner for four</h2>
+<p>Four friends go out to dinner. Lee orders an $18 dish, Riley $24, Jo $32 and Kai $14, and they share a $16 appetizer. The food comes to $104. Tax is 8% ($8.32), and they tip 20% on the food before tax ($20.80), so the total is $133.12.</p>
+<ol>
+  <li>Split the appetizer evenly: $4 each.</li>
+  <li>Add each person's own order. Lee's subtotal is $22, Riley's $28, Jo's $36 and Kai's $18, which adds up to the $104 food total.</li>
+  <li>Split the tax and tip, $29.12 together, in proportion. $29.12 is 28% of $104, so each person adds 28% to their subtotal.</li>
+</ol>
+
+<table>
+  <caption>What each person pays</caption>
+  <thead><tr><th></th><th>Own order</th><th>Appetizer</th><th>Tax and tip</th><th>Pays</th></tr></thead>
+  <tbody>
+    <tr><td>Lee</td><td>$18.00</td><td>$4.00</td><td>$6.16</td><td>$28.16</td></tr>
+    <tr><td>Riley</td><td>$24.00</td><td>$4.00</td><td>$7.84</td><td>$35.84</td></tr>
+    <tr><td>Jo</td><td>$32.00</td><td>$4.00</td><td>$10.08</td><td>$46.08</td></tr>
+    <tr><td>Kai</td><td>$14.00</td><td>$4.00</td><td>$5.04</td><td>$23.04</td></tr>
+    <tr class="total"><td>Total</td><td>$88.00</td><td>$16.00</td><td>$29.12</td><td>$133.12</td></tr>
+  </tbody>
+</table>
+
+<p>An even split would have been $33.28 each. Kai would have paid $10.24 more than Kai's fair share, and Jo $12.80 less.</p>
+
+<h2>How PipSplit handles it</h2>
+<p>PipSplit's Quick split calculator does this math for you, free and without an account. Enter the total, put the tax and tip together in the Proportional Amount field (every amount field in PipSplit does arithmetic, so you can type <code>8.32+20.80</code>), then enter each person's own order. Whatever is left, here the appetizer, is split evenly, and the tax and tip are divided in proportion. Generate Summary shows each person's breakdown, and one click copies it for your group chat. The same page also splits evenly, by percentage or by shares, in whatever currency you choose.</p>
+
+<figure>
+  <img src="../../../src/assets/images/feature-tour/proportional-desktop.png" width="296" height="639" loading="lazy"
+       alt="PipSplit's expense summary for a $65.33 bill: for each of Alice, Bob and Charlie it lists their own items, their part of the evenly shared amount, and their proportional part of tax and tip.">
+  <figcaption>The summary Quick split produces: own items, shared items, and a proportional share of tax and tip.</figcaption>
+</figure>
+
+<p>If you eat out with the same people often, a PipSplit group keeps a running tab instead of settling every meal on the spot. In a group, you can photograph the receipt and PipSplit reads the line items, tax and tip. Assign each item to whoever ordered it and leave shared items unassigned: those are split evenly, and the tax and tip are split in proportion, just like in the example above.</p>
+
+<figure>
+  <img src="../../../src/assets/images/feature-tour/receipt-scan-desktop.png" width="668" height="844" loading="lazy"
+       alt="PipSplit's receipt scanner after reading a $148.10 restaurant receipt: each line item is assigned to the person who ordered it or marked as shared, with totals for each person, for the shared items, and for tax and tip.">
+  <figcaption>A scanned receipt: shared items are split evenly, tax and tip in proportion.</figcaption>
+</figure>
+
+<h2>Tips</h2>
+<ul>
+  <li>Agree on the method before you order, especially in a big group.</li>
+  <li>It's usually quicker for one person to pay and the others to pay them back than to ask the server to split the check several ways.</li>
+  <li>Count the tip on the food total before tax, unless your group prefers otherwise. Either way, say so up front.</li>
+</ul>
+
+<div class="cta">
+  <p>Got a bill to split right now? Try the calculator. It's free, and there's nothing to sign up for.</p>
+  <a href="#">Split a bill now</a> <span class="mycall">links to /split</span>
+</div>
+
+<p class="related"><strong>Related help:</strong> Quick split, no account needed (<code>/help/quick-split/</code>) · Adding expenses, including receipt scanning (<code>/help/adding-expenses/</code>)<br>
+<strong>Related guide:</strong> How to split costs on a group trip (<code>/guides/split-group-trip-costs/</code>)</p>
+<p class="words" data-guide-words="guide-restaurant"></p>
+</article>
+
+<!-- ===================================================== CALLS -->
+<h2 style="margin-top:3rem">Decisions (owner review, 2026-12-17)</h2>
+<ol>
+  <li><strong>Example names and amounts:</strong> confirmed. The names are invented and use no pronouns. Amounts are US dollars at roughly US prices.</li>
+  <li><strong>Tip on the pre-tax total</strong> in the restaurant example: confirmed.</li>
+  <li><strong>The couple example splits by income at 60/40:</strong> confirmed.</li>
+  <li><strong>Claims about PipSplit:</strong> confirmed, with one correction. Every amount field in the app accepts arithmetic, not just the Quick split page, and the restaurant guide now says so. The confirmed claims:
+    <ul>
+      <li>free, with no limit on groups or members</li>
+      <li>works on the web and on Android</li>
+      <li>members can be added by name without an account, and invited later</li>
+      <li>the receipt scanner reads the total, tax, tip and line items</li>
+      <li>the + on a memorized expense opens the expense form filled in</li>
+      <li>Venmo, PayPal, Cash App and Zelle handles appear when paying</li>
+      <li>PipSplit doesn't move money</li>
+      <li>Settle Group marks expenses paid</li>
+      <li>Request All Payments emails payment requests to members who owe money and have an account</li>
+      <li>every amount field accepts arithmetic</li>
+    </ul>
+  </li>
+  <li><strong>Screenshots:</strong> confirmed. The desktop feature-tour images are used, and the captions don't claim they show these examples.</li>
+  <li><strong>Calls to action:</strong> changed. The guides don't point readers at the register page. You expect most people who open the Help page to have registered already, and the Home page tour is the place that speaks to people who haven't. So the roommate and trip guides have no call to action and end with their related links. The restaurant guide keeps "Split a bill now" (<code>/split</code>). Its "a free account lets you keep a running tab" line now reads "a PipSplit group keeps a running tab".</li>
+  <li><strong>Cross-links:</strong> confirmed. The trip and restaurant guides link to each other, and the trip guide also links to Quick split for one-off rentals.</li>
+</ol>
+
+</main>
+<script>
+  // Word count of each guide's article text (shown under each guide).
+  document.querySelectorAll('[data-guide-words]').forEach((el) => {
+    const article = document.getElementById(el.dataset.guideWords);
+    const clone = article.cloneNode(true);
+    clone.querySelectorAll('.mycall, .words, figure').forEach((n) => n.remove());
+    const words = clone.textContent.trim().split(/\s+/).length;
+    el.textContent = `About ${words} words, not counting image captions.`;
+  });
+</script>
+</body>
+</html>
