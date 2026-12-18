@@ -81,7 +81,8 @@ describe('HelpComponent', () => {
     });
   });
 
-  it('lists the guides, with their summaries, before the topics', () => {
+  // The topics come first: they start with Getting started (owner, 2026-12-18).
+  it('lists the guides, with their summaries, after the topics', () => {
     const guides = ARTICLES.filter((a) => a.kind === 'guide');
     const items = [
       ...el.querySelectorAll('[data-testid="help-guide-list"] li'),
@@ -100,19 +101,19 @@ describe('HelpComponent', () => {
       ).toBe(guide.summary);
     });
     expect(
-      query('help-guides-heading')!.compareDocumentPosition(
-        query('help-topics-heading')!
+      query('help-topic-list')!.compareDocumentPosition(
+        query('help-guides-heading')!
       ) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
   });
 
-  it('shows the Report an Issue form after the topics', () => {
-    const topicList = query('help-topic-list');
+  it('shows the Report an Issue form after the guides', () => {
+    const guideList = query('help-guide-list');
     const form = query('report-issue-form');
 
     expect(form).not.toBeNull();
     expect(
-      topicList!.compareDocumentPosition(form!) &
+      guideList!.compareDocumentPosition(form!) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
   });

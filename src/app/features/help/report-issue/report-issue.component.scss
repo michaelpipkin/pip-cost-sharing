@@ -2,6 +2,12 @@
   width: 95%;
   margin-top: 24px;
   padding-bottom: 24px;
+
+  // On a wide screen, room for the email hint on one line: the help page
+  // column is otherwise only as wide as its 75ch text.
+  @media (min-width: 768px) {
+    min-width: 41rem;
+  }
 }
 
 .issue-form {

@@ -1,21 +1,5 @@
 <div class="container pt-3 article" data-testid="help-container">
   <h1 class="h3" data-testid="help-page-title">Help</h1>
-  @if (guides.length) {
-    <h2 class="h5" data-testid="help-guides-heading">Guides</h2>
-    <ul class="link-list" data-testid="help-guide-list">
-      @for (guide of guides; track guide.slug) {
-        <li>
-          <a
-            [routerLink]="guide.path"
-            [attr.data-testid]="'help-guide-link-' + guide.slug"
-          >
-            {{ guide.title }}
-          </a>
-          <span class="link-list-summary">{{ guide.summary }}</span>
-        </li>
-      }
-    </ul>
-  }
   <h2 class="h5" data-testid="help-topics-heading">Using PipSplit</h2>
   <ul class="link-list" data-testid="help-topic-list">
     @for (topic of topics; track topic.slug) {
@@ -27,6 +11,20 @@
           {{ topic.title }}
         </a>
         <span class="link-list-summary">{{ topic.summary }}</span>
+      </li>
+    }
+  </ul>
+  <h2 class="h5" data-testid="help-guides-heading">Guides</h2>
+  <ul class="link-list" data-testid="help-guide-list">
+    @for (guide of guides; track guide.slug) {
+      <li>
+        <a
+          [routerLink]="guide.path"
+          [attr.data-testid]="'help-guide-link-' + guide.slug"
+        >
+          {{ guide.title }}
+        </a>
+        <span class="link-list-summary">{{ guide.summary }}</span>
       </li>
     }
   </ul>
