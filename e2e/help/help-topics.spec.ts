@@ -58,6 +58,37 @@ test.describe('Help topics', { tag: ['@help'] }, () => {
     await expect(page.locator('h2#history')).toBeInViewport();
   });
 
+  // The app scrolls inside #outlet (main-content), which keeps its position
+  // across navigation. On a phone the hub and a topic are both taller than
+  // the screen, so each must reset it.
+  test('should open each help page at its top on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const outlet = page.getByTestId('main-content');
+    const scrollTop = () => outlet.evaluate((el) => el.scrollTop);
+    const scrollToBottom = async () => {
+      await outlet.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+      // The page is taller than the screen, so this test can tell.
+      await expect.poll(scrollTop).toBeGreaterThan(0);
+    };
+
+    await page.goto('/help');
+    await expect(page.getByTestId('help-page-title')).toBeVisible();
+    await scrollToBottom();
+    await page.getByTestId('help-topic-link-troubleshooting').click();
+
+    await expect(page.getByTestId('article-title')).toHaveText('Troubleshooting');
+    await expect(page.getByTestId('article-title')).toBeInViewport({ ratio: 1 });
+    await expect.poll(scrollTop).toBe(0);
+
+    await scrollToBottom();
+    await page.getByTestId('article-back-link').click();
+
+    await expect(page.getByTestId('help-page-title')).toBeInViewport({
+      ratio: 1,
+    });
+    await expect.poll(scrollTop).toBe(0);
+  });
+
   test('should show the report form on the troubleshooting topic', async ({
     page,
   }) => {

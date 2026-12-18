@@ -43,6 +43,21 @@ describe('HelpComponent', () => {
     return el.querySelector(`[data-testid="${testId}"]`);
   }
 
+  // #outlet (the app's scroll container) outlives navigation, so coming back
+  // from the bottom of a long topic would otherwise open the hub part-way down.
+  it('opens at the top of the scroll container', async () => {
+    const outlet = { scrollTop: 480 };
+    vi.spyOn(document, 'getElementById').mockImplementation(
+      (id) => (id === 'outlet' ? outlet : null) as HTMLElement | null
+    );
+
+    const hub = TestBed.createComponent(HelpComponent);
+    await hub.whenStable();
+
+    expect(outlet.scrollTop).toBe(0);
+    hub.destroy();
+  });
+
   it('titles the page Help', () => {
     const title = query('help-page-title');
     expect(title?.tagName).toBe('H1');

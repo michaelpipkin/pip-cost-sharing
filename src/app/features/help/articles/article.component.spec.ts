@@ -131,25 +131,40 @@ describe('ArticleComponent', () => {
     expect(back?.textContent?.trim()).toBe('All help topics');
   });
 
+  // #outlet (the app's scroll container) outlives navigation, so it still
+  // holds the previous page's position when an article opens.
+  function scrolledOutlet(elements: Record<string, object> = {}) {
+    const outlet = { scrollTop: 480 };
+    vi.spyOn(document, 'getElementById').mockImplementation(
+      (id) =>
+        ((id === 'outlet' ? outlet : elements[id]) ?? null) as HTMLElement | null
+    );
+    return outlet;
+  }
+
   it("scrolls the fragment's section into view", async () => {
     const scrollIntoView = vi.fn();
-    const getElementById = vi
-      .spyOn(document, 'getElementById')
-      .mockImplementation((id) =>
-        id === 'history' ? ({ scrollIntoView } as unknown as HTMLElement) : null
-      );
+    const outlet = scrolledOutlet({ history: { scrollIntoView } });
 
     await open(SETTLING_UP, '/help/settling-up#history');
 
-    expect(getElementById).toHaveBeenCalledWith('history');
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+    expect(outlet.scrollTop).toBe(480);
   });
 
-  it('does not scroll without a fragment', async () => {
-    const getElementById = vi.spyOn(document, 'getElementById');
+  it('opens at the top without a fragment', async () => {
+    const outlet = scrolledOutlet();
 
     await open(SETTLING_UP);
 
-    expect(getElementById).not.toHaveBeenCalled();
+    expect(outlet.scrollTop).toBe(0);
+  });
+
+  it('opens at the top when the fragment names no section on the page', async () => {
+    const outlet = scrolledOutlet();
+
+    await open(SETTLING_UP, '/help/settling-up#no-such-section');
+
+    expect(outlet.scrollTop).toBe(0);
   });
 });

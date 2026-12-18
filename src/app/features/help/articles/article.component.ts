@@ -12,6 +12,7 @@ import {
   HelpSection,
 } from '@services/help-content.service';
 import { ReportIssueComponent } from '../report-issue/report-issue.component';
+import { scrollOutletToTop } from '../scroll-outlet';
 import { Article, ArticleBlock } from './article.model';
 
 type RenderedBlock =
@@ -48,14 +49,13 @@ export class ArticleComponent {
 
   constructor() {
     // The app scrolls inside #outlet, not the window, so the router's own
-    // anchor scrolling can't reach a section: scroll to the fragment here.
+    // anchor scrolling and scroll reset can't reach it: scroll to the
+    // fragment's section here, or else to the top.
     afterNextRender(() => {
       const fragment = this.route.snapshot.fragment;
-      if (fragment) {
-        this.document
-          .getElementById(fragment)
-          ?.scrollIntoView({ block: 'start' });
-      }
+      const section = fragment ? this.document.getElementById(fragment) : null;
+      if (section) section.scrollIntoView({ block: 'start' });
+      else scrollOutletToTop(this.document);
     });
   }
 }
