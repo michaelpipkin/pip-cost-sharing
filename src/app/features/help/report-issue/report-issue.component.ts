@@ -1,0 +1,109 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { form, FormField, maxLength, required } from '@angular/forms/signals';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { CustomSnackbarComponent } from '@components/custom-snackbar/custom-snackbar.component';
+import { LoadingService } from '@components/loading/loading.service';
+import { DefaultButtonDirective } from '@directives/default-button.directive';
+import { AnalyticsService } from '@services/analytics.service';
+import { HelpService } from '@services/help.service';
+import {
+  ISSUE_SUBMIT_LIMIT_REACHED,
+  isIssueLimitRefusal,
+} from '@utils/callable-error.util';
+import { singleEmail } from '@utils/email-validation';
+
+interface IssueForm {
+  title: string;
+  body: string;
+  email: string;
+}
+
+/**
+ * The Report an Issue form, shown on the Help page and on the troubleshooting
+ * topic. Signed-out visitors can use it, and it works even when App Check
+ * fails, which is why the "can't verify my device" help points to it.
+ */
+@Component({
+  selector: 'app-report-issue',
+  templateUrl: './report-issue.component.html',
+  styleUrl: './report-issue.component.scss',
+  imports: [
+    DefaultButtonDirective,
+    FormField,
+    MatFormFieldModule,
+    MatButtonModule,
+    MatInputModule,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class ReportIssueComponent {
+  protected readonly helpService = inject(HelpService);
+  protected readonly loading = inject(LoadingService);
+  protected readonly snackbar = inject(MatSnackBar);
+  protected readonly analytics = inject(AnalyticsService);
+
+  protected readonly issueModel = signal<IssueForm>({
+    title: '',
+    body: '',
+    email: '',
+  });
+  protected readonly hasFormContent = computed(() => {
+    const f = this.issueModel();
+    return f.title !== '' || f.body !== '' || f.email !== '';
+  });
+
+  protected readonly issueForm = form(this.issueModel, (p) => {
+    // The title and body limits match the server's
+    // (functions/src/submit-issue.ts), which checks them again.
+    required(p.title, { message: '*Required' });
+    maxLength(p.title, 200, { message: 'Maximum 200 characters' });
+    required(p.body, { message: '*Required' });
+    maxLength(p.body, 2000, { message: 'Maximum 2000 characters' });
+    singleEmail(p.email, { message: '*Invalid email address' });
+  });
+
+  clearForm(): void {
+    this.issueForm().reset({ title: '', body: '', email: '' });
+  }
+
+  async onSubmit(): Promise<void> {
+    this.loading.loadingOn();
+    const f = this.issueForm().value();
+
+    try {
+      await this.helpService.submitIssue(f.title, f.body, f.email);
+      this.clearForm();
+      this.snackbar.openFromComponent(CustomSnackbarComponent, {
+        data: { message: 'Issue submitted. Thank you!' },
+      });
+      void this.analytics.logEvent('issue_created', {
+        action: 'submit_issue',
+      });
+    } catch (error) {
+      // The daily limit's message says when to try again; any other failure
+      // gets the generic message.
+      this.snackbar.openFromComponent(CustomSnackbarComponent, {
+        data: {
+          message: isIssueLimitRefusal(error)
+            ? ISSUE_SUBMIT_LIMIT_REACHED
+            : 'Error creating issue',
+        },
+      });
+      void this.analytics.logEvent('issue_create_failed', {
+        action: 'submit_issue',
+        message: error instanceof Error ? error.message : 'Unknown error',
+      });
+    } finally {
+      this.loading.loadingOff();
+    }
+  }
+}

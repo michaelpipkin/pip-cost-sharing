@@ -627,6 +627,18 @@ export class UserService implements IUserService {
     }
   }
 
+  // The account-action page verified this session's address. A session that
+  // started unverified skipped group loading (getUserGroups returns early for
+  // it), so nothing would load the groups until the next sign-in: start it
+  // now. A session still starting has not stored its user yet; it reads the
+  // reloaded emailVerified when it does, and loads the groups itself.
+  async confirmEmailVerified(): Promise<void> {
+    const wasValidUser = this.userStore.isValidUser();
+    this.userStore.setIsEmailConfirmed(true);
+    const user = this.userStore.user();
+    if (!wasValidUser && user) await this.groupService.getUserGroups(user);
+  }
+
   // The payee's handles come from a callable that checks the caller is an
   // active member of the group: a client can read only its own users doc.
   // Failures are not logged here: the caller treats the daily-limit refusal

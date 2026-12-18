@@ -1345,7 +1345,7 @@ describe('SummaryComponent', () => {
       expect(mockDialog.open).toHaveBeenCalledWith(HelpDialogComponent, {
         disableClose: false,
         maxWidth: '80vw',
-        data: { sectionId: 'summary' },
+        data: { sectionId: 'summary', showTopicLink: true },
       });
     });
   });
@@ -1496,7 +1496,7 @@ describe('SummaryComponent', () => {
       expect(mockDialog.open).toHaveBeenCalledWith(HelpDialogComponent, {
         disableClose: false,
         maxWidth: '80vw',
-        data: { sectionId: 'summary' },
+        data: { sectionId: 'summary', showTopicLink: true },
       });
     });
 

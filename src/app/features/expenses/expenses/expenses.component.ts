@@ -483,7 +483,7 @@ export class ExpensesComponent {
     const dialogConfig: MatDialogConfig<HelpDialogData> = {
       disableClose: false,
       maxWidth: '80vw',
-      data: { sectionId: 'expenses' },
+      data: { sectionId: 'expenses', showTopicLink: true },
     };
     this.dialog.open(HelpDialogComponent, dialogConfig);
   }

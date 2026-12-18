@@ -1,108 +1,34 @@
-<div class="container pt-3" data-testid="help-container">
-  <div class="page-header" data-testid="help-page-header">
-    <div></div>
-    <h3 data-testid="help-page-title">Help Topics</h3>
-    <div></div>
-  </div>
-  <mat-accordion data-testid="help-accordion">
-    @for (section of helpSections; track section.id) {
-      <mat-expansion-panel
-        hideToggle
-        [attr.data-testid]="'help-panel-' + section.id"
-      >
-        <mat-expansion-panel-header
-          [attr.data-testid]="'help-panel-header-' + section.id"
-        >
-          <mat-panel-title
-            [attr.data-testid]="'help-panel-title-' + section.id"
+<div class="container pt-3 article" data-testid="help-container">
+  <h1 class="h3" data-testid="help-page-title">Help</h1>
+  @if (guides.length) {
+    <h2 class="h5" data-testid="help-guides-heading">Guides</h2>
+    <ul class="link-list" data-testid="help-guide-list">
+      @for (guide of guides; track guide.slug) {
+        <li>
+          <a
+            [routerLink]="guide.path"
+            [attr.data-testid]="'help-guide-link-' + guide.slug"
           >
-            <h5>{{ section.title }}</h5>
-          </mat-panel-title>
-        </mat-expansion-panel-header>
-        @for (paragraph of section.content; track $index) {
-          <p [attr.data-testid]="'help-content-' + section.id + '-' + $index">
-            {{ paragraph }}
-          </p>
-        }
-      </mat-expansion-panel>
+            {{ guide.title }}
+          </a>
+          <span class="link-list-summary">{{ guide.summary }}</span>
+        </li>
+      }
+    </ul>
+  }
+  <h2 class="h5" data-testid="help-topics-heading">Using PipSplit</h2>
+  <ul class="link-list" data-testid="help-topic-list">
+    @for (topic of topics; track topic.slug) {
+      <li>
+        <a
+          [routerLink]="topic.path"
+          [attr.data-testid]="'help-topic-link-' + topic.slug"
+        >
+          {{ topic.title }}
+        </a>
+        <span class="link-list-summary">{{ topic.summary }}</span>
+      </li>
     }
-  </mat-accordion>
-  <div class="issue-container" data-testid="report-issue-container">
-    <h3 data-testid="report-issue-title">Report an Issue</h3>
-    <form
-      class="issue-form"
-      data-testid="report-issue-form"
-      aria-label="Report an issue form"
-      (submit)="$event.preventDefault()"
-    >
-      <mat-form-field appearance="fill" subscriptSizing="dynamic">
-        <mat-label>Title</mat-label>
-        <input
-          matInput
-          [formField]="issueForm.title"
-          data-testid="issue-title-input"
-        />
-        @for (error of issueForm.title().errors(); track error.kind; let i = $index) {
-          <mat-error [attr.data-testid]="'issue-title-error-' + i">
-            {{ error.message }}
-          </mat-error>
-        }
-      </mat-form-field>
-      <mat-form-field appearance="fill" subscriptSizing="dynamic">
-        <mat-label>Your email address</mat-label>
-        <input
-          matInput
-          type="email"
-          [formField]="issueForm.email"
-          data-testid="issue-email-input"
-        />
-        <mat-hint>
-          Optional - provide your email address if you would like the developer
-          to contact you regarding the issue
-        </mat-hint>
-        @for (error of issueForm.email().errors(); track error.kind; let i = $index) {
-          <mat-error [attr.data-testid]="'issue-email-error-' + i">
-            {{ error.message }}
-          </mat-error>
-        }
-      </mat-form-field>
-      <mat-form-field appearance="fill">
-        <mat-label>Description</mat-label>
-        <textarea
-          matInput
-          [formField]="issueForm.body"
-          rows="5"
-          data-testid="issue-body-input"
-        ></textarea>
-        @for (error of issueForm.body().errors(); track error.kind; let i = $index) {
-          <mat-error [attr.data-testid]="'issue-body-error-' + i">
-            {{ error.message }}
-          </mat-error>
-        }
-        <mat-hint align="end">{{ issueForm.body().value().length }}/2000</mat-hint>
-      </mat-form-field>
-      <div class="buttons">
-        <button
-          mat-raised-button
-          class="btn-secondary"
-          type="submit"
-          defaultButton
-          [disabled]="!issueForm().valid()"
-          (click)="onSubmit()"
-          data-testid="submit-issue-button"
-        >
-          Submit
-        </button>
-        <button
-          mat-stroked-button
-          type="button"
-          [disabled]="!hasFormContent()"
-          (click)="clearForm()"
-          data-testid="clear-issue-button"
-        >
-          Clear
-        </button>
-      </div>
-    </form>
-  </div>
+  </ul>
+  <app-report-issue />
 </div>

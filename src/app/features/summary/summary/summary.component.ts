@@ -509,7 +509,7 @@ export class SummaryComponent {
     const dialogConfig: MatDialogConfig<HelpDialogData> = {
       disableClose: false,
       maxWidth: '80vw',
-      data: { sectionId: 'summary' },
+      data: { sectionId: 'summary', showTopicLink: true },
     };
     this.dialog.open(HelpDialogComponent, dialogConfig);
   }

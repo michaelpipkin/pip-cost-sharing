@@ -17,12 +17,12 @@ export class AppCheckErrorDialogComponent {
   );
   protected readonly router = inject(Router);
 
-  // The Help page's Report an Issue form only exists on that page - unlike
-  // the general help-content dialog (HelpDialogComponent), this dialog can
-  // pop up from anywhere in the app, so it navigates there instead of
+  // The troubleshooting help topic explains this error and ends with the
+  // Report an Issue form, which works even when App Check fails. This dialog
+  // can pop up from anywhere in the app, so it navigates there instead of
   // claiming a form is "below" that isn't actually present here.
   goToHelp(): void {
     this.dialogRef.close();
-    this.router.navigateByUrl(ROUTE_PATHS.HELP);
+    void this.router.navigateByUrl(ROUTE_PATHS.HELP_TROUBLESHOOTING);
   }
 }

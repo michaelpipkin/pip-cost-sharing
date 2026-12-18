@@ -435,7 +435,7 @@ describe('HistoryDetailComponent', () => {
 
       expect(mockDialog.open).toHaveBeenCalledWith(
         HelpDialogComponent,
-        expect.objectContaining({ data: { sectionId: 'history-detail' } })
+        expect.objectContaining({ data: { sectionId: 'history-detail', showTopicLink: true } })
       );
     });
 
@@ -1306,7 +1306,7 @@ describe('HistoryDetailComponent', () => {
 
       expect(mockDialog.open).toHaveBeenCalledWith(
         HelpDialogComponent,
-        expect.objectContaining({ data: { sectionId: 'history-detail' } })
+        expect.objectContaining({ data: { sectionId: 'history-detail', showTopicLink: true } })
       );
     });
   });

@@ -903,7 +903,7 @@ describe('ExpensesComponent', () => {
 
       expect(open).toHaveBeenCalledWith(
         HelpDialogComponent,
-        expect.objectContaining({ data: { sectionId: 'expenses' } })
+        expect.objectContaining({ data: { sectionId: 'expenses', showTopicLink: true } })
       );
     });
   });

@@ -1,0 +1,30 @@
+<article class="container pt-3 article" data-testid="article">
+  <h1 class="h3" data-testid="article-title">{{ article.title }}</h1>
+  @for (block of blocks; track $index) {
+    @switch (block.type) {
+      @case ('paragraph') {
+        <p [attr.data-testid]="'article-paragraph-' + $index">
+          {{ block.text }}
+        </p>
+      }
+      @case ('helpSection') {
+        <section [attr.data-testid]="'article-section-' + block.section.id">
+          <h2 class="h5" [id]="block.section.id">{{ block.section.title }}</h2>
+          @for (paragraph of block.section.content; track $index) {
+            <p>{{ paragraph }}</p>
+          }
+        </section>
+      }
+      @case ('reportIssue') {
+        <app-report-issue />
+      }
+    }
+  }
+  <a
+    class="article-back-link"
+    [routerLink]="helpPath"
+    data-testid="article-back-link"
+  >
+    All help topics
+  </a>
+</article>
