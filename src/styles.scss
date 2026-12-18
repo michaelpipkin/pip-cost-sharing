@@ -416,7 +416,8 @@ body.dark-theme {
 /* A public help page (features/help/articles): readable line length, and
    room above a section heading when a #fragment link scrolls to it. */
 .article {
-  p {
+  p,
+  li {
     max-width: 75ch;
   }
 
@@ -428,6 +429,80 @@ body.dark-theme {
   .article-back-link {
     display: inline-block;
     margin: 1rem 0 2rem;
+  }
+
+  /* Guides: example tables, screenshots and the call to action. A wide
+     table scrolls inside its wrapper, not the page. */
+  .article-table-wrap {
+    overflow-x: auto;
+    margin: 0.75rem 0 1rem;
+  }
+
+  table {
+    border-collapse: collapse;
+  }
+
+  // Bootstrap's reboot puts captions under the table, in a muted colour.
+  caption {
+    caption-side: top;
+    text-align: start;
+    font-weight: 600;
+    color: inherit;
+    padding: 0 0 0.35rem;
+  }
+
+  th,
+  td {
+    padding: 0.35rem 0.7rem;
+    border-bottom: 1px solid tokens.color('outline-variant');
+    text-align: start;
+  }
+
+  th.numeric,
+  td.numeric {
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  thead th {
+    background-color: tokens.color('table-header');
+    color: tokens.color('on-table-header');
+  }
+
+  tr.total {
+    font-weight: 600;
+    border-top: 2px solid tokens.color('primary');
+  }
+
+  figure {
+    margin: 1rem 0;
+
+    img {
+      max-width: 100%;
+      height: auto;
+      border: 1px solid tokens.color('outline-variant');
+      border-radius: 4px;
+    }
+
+    figcaption {
+      font-size: 0.85rem;
+      opacity: 0.8;
+    }
+  }
+
+  .article-cta {
+    margin: 1.75rem 0 0.5rem;
+    padding: 1rem;
+    background-color: tokens.color('surface-variant');
+    border-radius: 6px;
+  }
+
+  // Bootstrap colours inline code pink.
+  code {
+    color: inherit;
+    background-color: tokens.color('surface-variant');
+    padding: 0 0.25rem;
+    border-radius: 3px;
   }
 }
 

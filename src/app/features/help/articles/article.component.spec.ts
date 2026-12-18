@@ -31,6 +31,54 @@ const WITH_MISSING_SECTION: Article = {
   ],
 };
 
+// One block of each type a guide uses. Block indexes (the N in each
+// article-*-N test id) are noted beside each block.
+const ALL_BLOCKS: Article = {
+  kind: 'guide',
+  slug: 'test-all-blocks',
+  title: 'All blocks',
+  summary: 's',
+  description: 'd',
+  blocks: [
+    { type: 'paragraph', text: [{ strong: 'Lead.' }, ' Rest of it.'] }, // 0
+    { type: 'heading', text: 'A heading' }, // 1
+    { type: 'list', items: ['One', 'Two'] }, // 2
+    { type: 'list', ordered: true, items: ['First', 'Second', 'Third'] }, // 3
+    {
+      type: 'table', // 4
+      caption: 'Who stayed',
+      columns: [
+        { label: 'Night', numeric: false },
+        { label: 'Who', numeric: false },
+        { label: 'Cost', numeric: true },
+      ],
+      rows: [
+        { cells: ['1', 'Ana', '$100.00'] },
+        { cells: ['Total', '', '$100.00'], total: true },
+      ],
+    },
+    {
+      type: 'image', // 5
+      name: 'settle-up',
+      width: 540,
+      height: 744,
+      alt: 'A',
+      caption: 'C',
+    },
+    {
+      type: 'callToAction', // 6
+      text: 'T',
+      label: 'Split a bill now',
+      path: '/split',
+    },
+    {
+      type: 'related', // 7
+      topics: ['settling-up', 'no-such-topic', 'quick-split'],
+      guides: [],
+    },
+  ],
+};
+
 async function open(article: Article, url = `/help/${article.slug}`) {
   TestBed.configureTestingModule({
     providers: [
@@ -129,6 +177,127 @@ describe('ArticleComponent', () => {
     const back = el.querySelector('[data-testid="article-back-link"]');
     expect(back?.getAttribute('href')).toBe('/help');
     expect(back?.textContent?.trim()).toBe('All help topics');
+  });
+
+  describe('guide blocks', () => {
+    const blockAt = (el: HTMLElement, testId: string): HTMLElement =>
+      el.querySelector(`[data-testid="${testId}"]`) as HTMLElement;
+    const text = (node: Element | null | undefined): string =>
+      (node?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+    it('renders a heading block as an h2', async () => {
+      const el = await open(ALL_BLOCKS);
+
+      const heading = blockAt(el, 'article-heading-1');
+      expect(heading.tagName).toBe('H2');
+      expect(text(heading)).toBe('A heading');
+    });
+
+    it("renders a paragraph's inline segments", async () => {
+      const el = await open(ALL_BLOCKS);
+
+      const paragraph = blockAt(el, 'article-paragraph-0');
+      expect(paragraph.querySelector('strong')?.textContent).toBe('Lead.');
+      expect(text(paragraph)).toBe('Lead. Rest of it.');
+    });
+
+    it('renders an ordered list as ol and an unordered one as ul', async () => {
+      const el = await open(ALL_BLOCKS);
+
+      const unordered = blockAt(el, 'article-list-2');
+      const ordered = blockAt(el, 'article-list-3');
+      expect(unordered.tagName).toBe('UL');
+      expect([...unordered.querySelectorAll('li')].map(text)).toEqual([
+        'One',
+        'Two',
+      ]);
+      expect(ordered.tagName).toBe('OL');
+      expect([...ordered.querySelectorAll('li')].map(text)).toEqual([
+        'First',
+        'Second',
+        'Third',
+      ]);
+    });
+
+    it('renders a table with its caption, column headers, row headers and total rows', async () => {
+      const el = await open(ALL_BLOCKS);
+
+      const table = blockAt(el, 'article-table-4').querySelector('table')!;
+      expect(text(table.querySelector('caption'))).toBe('Who stayed');
+      const headers = [...table.querySelectorAll('thead th[scope="col"]')];
+      expect(headers.map(text)).toEqual(['Night', 'Who', 'Cost']);
+      expect(headers.map((th) => th.classList.contains('numeric'))).toEqual([
+        false,
+        false,
+        true,
+      ]);
+      const rows = [...table.querySelectorAll('tbody tr')];
+      expect(rows.map((row) => [...row.children].map(text))).toEqual([
+        ['1', 'Ana', '$100.00'],
+        ['Total', '', '$100.00'],
+      ]);
+      for (const row of rows) {
+        expect(row.firstElementChild?.matches('th[scope="row"]')).toBe(true);
+      }
+      expect(rows.map((row) => row.classList.contains('total'))).toEqual([
+        false,
+        true,
+      ]);
+      const [, who, cost] = [...rows[0]!.children];
+      expect(cost?.classList.contains('numeric')).toBe(true);
+      expect(who?.classList.contains('numeric')).toBe(false);
+    });
+
+    it('renders an image lazily at its stated size', async () => {
+      const el = await open(ALL_BLOCKS);
+
+      const figure = blockAt(el, 'article-image-5');
+      const img = figure.querySelector('img')!;
+      expect(img.getAttribute('src')).toMatch(
+        /\/assets\/images\/feature-tour\/settle-up-desktop\.png$/
+      );
+      expect(img.getAttribute('width')).toBe('540');
+      expect(img.getAttribute('height')).toBe('744');
+      expect(img.getAttribute('loading')).toBe('lazy');
+      expect(img.getAttribute('alt')).toBe('A');
+      expect(text(figure.querySelector('figcaption'))).toBe('C');
+    });
+
+    it('renders a call to action linking to its route', async () => {
+      const el = await open(ALL_BLOCKS);
+
+      const cta = blockAt(el, 'article-cta');
+      const link = cta.querySelector('[data-testid="article-cta-link"]');
+      expect(text(cta.querySelector('p'))).toBe('T');
+      expect(text(link)).toBe('Split a bill now');
+      expect(link?.getAttribute('href')).toBe('/split');
+    });
+
+    it('links related topics by their titles and skips unknown slugs', async () => {
+      const el = await open(ALL_BLOCKS);
+
+      const related = blockAt(el, 'article-related');
+      const links = [...related.querySelectorAll('a')];
+      expect(links.map((a) => a.getAttribute('data-testid'))).toEqual([
+        'article-related-link-settling-up',
+        'article-related-link-quick-split',
+      ]);
+      expect(links.map((a) => a.getAttribute('href'))).toEqual([
+        '/help/settling-up',
+        '/help/quick-split',
+      ]);
+      expect([...related.querySelectorAll('p')].map(text)).toEqual([
+        'Related help: Settling up · Quick split, no account needed',
+      ]);
+    });
+
+    it('labels the back link for a guide', async () => {
+      const el = await open(ALL_BLOCKS);
+
+      expect(text(blockAt(el, 'article-back-link'))).toBe(
+        'All guides and help topics'
+      );
+    });
   });
 
   // #outlet (the app's scroll container) outlives navigation, so it still
