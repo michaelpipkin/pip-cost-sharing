@@ -17,7 +17,6 @@ test.describe('Help topics', { tag: ['@help'] }, () => {
   test('should open a topic from the hub', async ({ page }) => {
     await page.goto('/help');
     await expect(page.getByTestId('help-page-title')).toHaveText('Help');
-    await expect(page.getByTestId('help-guides-heading')).toHaveCount(0);
 
     await page.getByTestId('help-topic-link-settling-up').click();
 

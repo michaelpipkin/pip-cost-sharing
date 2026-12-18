@@ -416,6 +416,11 @@ body.dark-theme {
 /* A public help page (features/help/articles): readable line length, and
    room above a section heading when a #fragment link scrolls to it. */
 .article {
+  // Never wider than the screen. .container is fit-content, so a wide table's
+  // minimum width would otherwise widen the whole page on a phone (Bootstrap
+  // only caps .container from 576px up).
+  max-width: 100%;
+
   p,
   li {
     max-width: 75ch;
@@ -435,6 +440,7 @@ body.dark-theme {
      table scrolls inside its wrapper, not the page. */
   .article-table-wrap {
     overflow-x: auto;
+    max-width: 100%;
     margin: 0.75rem 0 1rem;
   }
 
