@@ -40,6 +40,19 @@
   <p class="feature-tour-text" data-testid="feature-tour-text">
     {{ slide().text }}
   </p>
+  @if (isLast()) {
+    <p class="feature-tour-text" data-testid="feature-tour-help">
+      Visit the
+      <a
+        [routerLink]="helpPath"
+        draggable="false"
+        data-testid="feature-tour-help-link"
+        (click)="finish('help')"
+        >Help page</a
+      >
+      for more information and to see detailed guides.
+    </p>
+  }
 </mat-dialog-content>
 <mat-dialog-actions class="feature-tour-actions">
   <div class="slide-dots" role="group" aria-label="Feature slides">

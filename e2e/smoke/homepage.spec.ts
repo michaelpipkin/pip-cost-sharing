@@ -43,4 +43,29 @@ test.describe('Homepage - Basic Setup Validation', { tag: '@home' }, () => {
     await homePage.openFeatureTour();
     await expect(homePage.featureTourDialog).toBeVisible();
   });
+
+  // The tour ends by pointing to the Help page (owner, 2026-12-18).
+  test(
+    'should go from the last tour slide to the Help page',
+    { tag: ['@help'] },
+    async ({ page }) => {
+      const homePage = new HomePage(page);
+      await page.goto('/');
+      await homePage.openFeatureTour();
+
+      await homePage.featureTourLastDot.click();
+      // The Help line starts where the slide's text does, not centred.
+      await expect(homePage.featureTourHelp).toBeVisible();
+      const [textBox, helpBox] = await Promise.all([
+        homePage.featureTourText.boundingBox(),
+        homePage.featureTourHelp.boundingBox(),
+      ]);
+      expect(helpBox!.x).toBeCloseTo(textBox!.x, 0);
+      await homePage.featureTourHelpLink.click();
+
+      await expect(page).toHaveURL(/\/help$/);
+      await expect(page.getByTestId('help-page-title')).toHaveText('Help');
+      await expect(homePage.featureTourDialog).toHaveCount(0);
+    }
+  );
 });

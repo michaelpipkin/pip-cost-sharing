@@ -52,7 +52,10 @@
   }
 }
 
+// Full width, so a short line (the last slide's Help line) starts where the
+// slide's text does instead of being centred by justify-items
 .feature-tour-text {
+  width: 100%;
   max-width: 60ch;
   margin: 0;
   font-size: 1.1em;
