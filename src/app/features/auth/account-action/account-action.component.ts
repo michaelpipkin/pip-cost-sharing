@@ -21,7 +21,6 @@ import { ROUTE_PATHS } from '@constants/routes.constants';
 import { PasswordForm } from '@models/user';
 import { AnalyticsService } from '@services/analytics.service';
 import { UserService } from '@services/user.service';
-import { UserStore } from '@store/user.store';
 import { FirebaseError } from 'firebase/app';
 import {
   applyActionCode,
@@ -91,7 +90,6 @@ export class AccountActionComponent {
   protected readonly analytics = inject(AnalyticsService);
   protected readonly loading = inject(LoadingService);
   protected readonly userService = inject(UserService);
-  protected readonly userStore = inject(UserStore);
 
   mode = signal<ActionMode | null>(null);
   oobCode = signal<string>('');
@@ -258,7 +256,7 @@ export class AccountActionComponent {
     // and the rules would refuse the write.
     if (!user.emailVerified) return;
     await this.userService.updateUserEmailAndLinkMembers(user.email!);
-    this.userStore.setIsEmailConfirmed(user.emailVerified);
+    await this.userService.confirmEmailVerified();
   }
 
   async resetPassword(): Promise<void> {

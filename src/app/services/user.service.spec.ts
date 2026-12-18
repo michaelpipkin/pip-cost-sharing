@@ -53,9 +53,11 @@ describe('UserService', () => {
   let service: UserService;
 
   const userSignal = signal<any>(null);
+  const isValidUserSignal = signal(false);
   const mockUserStore = {
     user: userSignal,
     isLoggedIn: () => !!userSignal(),
+    isValidUser: isValidUserSignal,
     clearUser: vi.fn(),
     updateUser: vi.fn(),
     initUser: vi.fn(),
@@ -160,6 +162,7 @@ describe('UserService', () => {
     mockAuth.onAuthStateChanged.mockImplementation(() => {});
     (mockAuth as any).currentUser = null;
     userSignal.set(null);
+    isValidUserSignal.set(false);
     service = createService();
   });
 
@@ -520,6 +523,40 @@ describe('UserService', () => {
       await expect(
         service.updateUserEmailAndLinkMembers('new@test.com')
       ).rejects.toThrow('Your session has expired. Please sign in again.');
+    });
+  });
+
+  // The account-action page verifies the address of a session that started
+  // unverified, and getUserGroups skipped loading for it then: without a
+  // restart, Groups stayed on "Loading groups..." (invites e2e, 2026-12-17).
+  describe('confirmEmailVerified', () => {
+    it('confirms the email and starts group loading for a session that started unverified', async () => {
+      const user = { id: 'user-123', email: 'new@test.com' };
+      userSignal.set(user);
+
+      await service.confirmEmailVerified();
+
+      expect(mockUserStore.setIsEmailConfirmed).toHaveBeenCalledWith(true);
+      expect(mockGroupService.getUserGroups).toHaveBeenCalledWith(user);
+    });
+
+    it('leaves group loading alone when the session already counted as verified', async () => {
+      userSignal.set({ id: 'user-123' });
+      isValidUserSignal.set(true);
+
+      await service.confirmEmailVerified();
+
+      expect(mockUserStore.setIsEmailConfirmed).toHaveBeenCalledWith(true);
+      expect(mockGroupService.getUserGroups).not.toHaveBeenCalled();
+    });
+
+    // Still starting: initializeUserSession reads the reloaded emailVerified
+    // when it stores the user, and loads the groups itself.
+    it('leaves group loading to a session that has not stored its user yet', async () => {
+      await service.confirmEmailVerified();
+
+      expect(mockUserStore.setIsEmailConfirmed).toHaveBeenCalledWith(true);
+      expect(mockGroupService.getUserGroups).not.toHaveBeenCalled();
     });
   });
 

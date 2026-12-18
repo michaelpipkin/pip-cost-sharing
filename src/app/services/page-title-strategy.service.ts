@@ -6,12 +6,16 @@ import {
   RouterStateSnapshot,
   TitleStrategy,
 } from '@angular/router';
+import { articlePath } from '@features/help/articles/article.model';
+import { ARTICLES } from '@features/help/articles/articles';
 import { AnalyticsService } from './analytics.service';
 
 const BASE_URL = 'https://pipsplit.com';
 
+// Prerendered public routes. Keep in sync with app.routes.server.ts; the help
+// articles come from their list, and scripts/generate-sitemap.js reads the
+// prerendered pages' canonical URLs, so neither needs a hand-kept copy.
 const INDEXABLE_ROUTES = new Set([
-  '',
   '/',
   '/home',
   '/about',
@@ -19,7 +23,27 @@ const INDEXABLE_ROUTES = new Set([
   '/split',
   '/auth/login',
   '/auth/register',
+  ...ARTICLES.map(articlePath),
 ]);
+
+// Duplicate routes whose canonical URL is another route's.
+const CANONICAL_ALIASES: Record<string, string> = {
+  '/home': '/',
+};
+
+/**
+ * Firebase Hosting serves each prerendered route from a directory
+ * (e.g. split/index.html) and 301-redirects `/split` to `/split/`, so the
+ * canonical URL of an indexable route must end with a slash to match the
+ * URL Google actually lands on.
+ */
+export function canonicalUrlFor(path: string): string {
+  if (!INDEXABLE_ROUTES.has(path)) {
+    return `${BASE_URL}${path}`;
+  }
+  const target = CANONICAL_ALIASES[path] ?? path;
+  return target === '/' ? `${BASE_URL}/` : `${BASE_URL}${target}/`;
+}
 
 @Injectable({
   providedIn: 'root',
@@ -31,13 +55,9 @@ export class PageTitleStrategyService extends TitleStrategy {
   protected readonly meta = inject(Meta);
   protected readonly platformId = inject(PLATFORM_ID);
 
-  constructor() {
-    super();
-  }
-
   override updateTitle(routerState: RouterStateSnapshot) {
     const title = this.buildTitle(routerState);
-    const pageLink = routerState.url.split('?')[0] ?? '';
+    const pageLink = routerState.url.split(/[?#]/)[0] || '/';
     const pageTitle = title === undefined ? 'PipSplit' : `PipSplit | ${title}`;
 
     this.title.setTitle(pageTitle);
@@ -49,11 +69,12 @@ export class PageTitleStrategyService extends TitleStrategy {
         'Email Delivery Log',
       ];
       if (!excludedScreens.includes(title)) {
-        this.analytics.logScreenView(title);
+        void this.analytics.logScreenView(title);
       }
     }
 
-    this.updateCanonical(pageLink);
+    const canonicalUrl = canonicalUrlFor(pageLink);
+    this.updateCanonical(canonicalUrl);
 
     const shouldIndex = INDEXABLE_ROUTES.has(pageLink);
     if (shouldIndex) {
@@ -65,7 +86,6 @@ export class PageTitleStrategyService extends TitleStrategy {
     const leafRoute = this.getLeafRoute(routerState.root);
     const description = leafRoute.data['description'] as string | undefined;
     const ogTitle = (leafRoute.data['ogTitle'] as string | undefined) ?? pageTitle;
-    const canonicalUrl = `${BASE_URL}${pageLink}`;
 
     if (description) {
       this.meta.updateTag({ name: 'description', content: description });
@@ -84,7 +104,7 @@ export class PageTitleStrategyService extends TitleStrategy {
     return route;
   }
 
-  private updateCanonical(path: string): void {
+  private updateCanonical(href: string): void {
     const head = this.document.head;
     let link = head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (!link) {
@@ -92,6 +112,6 @@ export class PageTitleStrategyService extends TitleStrategy {
       link.setAttribute('rel', 'canonical');
       head.appendChild(link);
     }
-    link.setAttribute('href', `${BASE_URL}${path}`);
+    link.setAttribute('href', href);
   }
 }

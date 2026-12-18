@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help Topic Pages and Scenario Guides — Design</title>
+<style>
+  :root { --fg:#1d1f23; --muted:#5b6170; --bg:#fff; --line:#dde1e8; --accent:#2f5fb3; --note:#f4f6fa; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6e8ec; --muted:#a0a6b3; --bg:#16181c; --line:#2c3038; --accent:#7fa6ee; --note:#1f2228; } }
+  body { font: 16px/1.6 system-ui, sans-serif; color:var(--fg); background:var(--bg); max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.8rem; margin-bottom: .2rem; }
+  h2 { margin-top: 2.2rem; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+  .meta { color: var(--muted); margin-top: 0; }
+  code { font-size: .92em; background: var(--note); padding: 1px 4px; border-radius: 3px; }
+  pre { background: var(--note); padding: 10px 14px; border-radius: 4px; overflow-x: auto; font-size: .9rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .94rem; }
+  th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: var(--note); }
+  .call { color: var(--accent); font-weight: 600; font-size: .85em; }
+  .box { background: var(--note); border-left: 3px solid var(--accent); padding: 8px 14px; margin: 1rem 0; }
+</style>
+</head>
+<body>
+
+<h1>Help Topic Pages and Scenario Guides — Design</h1>
+<p class="meta">pip-cost-sharing · 2026-12-17 · Status: approved by the owner 2026-12-17; the owner chose the dialog-link, troubleshooting and two-release answers in conversation</p>
+
+<p>Tags: <span class="call">[my call]</span> marks decisions Claude made that the owner has not explicitly confirmed.</p>
+
+<h2>1. Intent</h2>
+<p>PipSplit is almost invisible in search to people who have not heard of it. The Search Console export for the last three months (<code>test-results/search_console_stats</code>) shows 186 impressions and 7 clicks. Nearly every query is the brand name ("pip split" gives 4 of the 7 clicks), and no generic query ("split bills with roommates", "split restaurant bill") appears at all. All 7 public pages are already indexed, so indexing is not the problem: there is simply no page that answers the questions new users search for.</p>
+<p>This work adds two kinds of public, prerendered pages:</p>
+<ul>
+  <li><strong>Scenario guides</strong> for the three situations the owner wants PipSplit found for: roommates and partners splitting household bills, group trips, and group meals. These are the pages meant to bring in new visitors from search.</li>
+  <li><strong>Help topic pages</strong> that replace the Help page's 14 collapsible panels. The existing help sections are grouped by task into 7 topic pages, so each page is substantial rather than thin, and any one answer can be linked to directly (for example from a Reddit reply or a support email).</li>
+</ul>
+<p>The Help page becomes a hub that links to both, and keeps the Report an Issue form.</p>
+
+<h2>2. What exists today</h2>
+<ul>
+  <li><code>/help</code> (<code>features/help/help.component</code>) renders every section from <code>HelpContentService</code> as a <code>mat-expansion-panel</code>, then the Report an Issue form.</li>
+  <li><code>HelpContentService</code> (<code>services/help-content.service.ts</code>) holds 14 sections, each <code>{ id, title, content: string[] }</code>, where content is plain-text paragraphs (no markup).</li>
+  <li>On all 15 feature screens, the ? icon next to the page title starts that page's guided tour (<code>startTour()</code>, <code>GuidedTourService</code>). Each screen passes <code>fullHelp: () =&gt; this.showHelp()</code> to its tour, and the tour's last step offers <strong>"Read full help"</strong> (<code>GuidedTourService.openFullHelp()</code>), which ends the tour and opens <code>HelpDialogComponent</code> with <code>data: { sectionId }</code>. The dialog shows that one section's paragraphs and has no link to the Help page. "Read full help" is the only way users reach the dialog.</li>
+  <li>Users reach <code>/help</code> from the nav help icon (<code>routes.HELP</code>), the footer's "Contact Us" link and the About page.</li>
+  <li>Prerendered routes are listed in <code>app.routes.server.ts</code>. Indexable routes are listed in <code>INDEXABLE_ROUTES</code> in <code>page-title-strategy.service.ts</code>, and sitemap URLs in <code>scripts/generate-sitemap.js</code>. These three lists are kept in sync by hand. Since 2026-12-17 (same day, separate change) canonical URLs and sitemap entries for prerendered routes end with a trailing slash, matching Firebase Hosting's 301 from <code>/split</code> to <code>/split/</code>.</li>
+  <li>The router has no <code>withInMemoryScrolling({ anchorScrolling: 'enabled' })</code>, so <code>#fragment</code> links do not scroll today.</li>
+  <li>Feature-tour screenshots exist in <code>src/assets/images/feature-tour/</code> as desktop and mobile pairs: expenses, proportional, receipt-scan, settle-up, split-methods, vacation-rental, and-more.</li>
+  <li>The only e2e test under <code>e2e/help/</code> covers Report an Issue; no e2e test reads the panels.</li>
+  <li><code>AppCheckErrorDialogComponent.goToHelp()</code> sends users who can't verify their device to <code>/help</code>, on purpose, because the Report an Issue form lives there. The <code>cant-verify-device</code> section text says "use the Report an Issue form below".</li>
+  <li>No route has a <code>canDeactivate</code> guard, so leaving a form screen discards whatever was entered.</li>
+</ul>
+
+<h2>3. Goals, non-goals, anti-goals</h2>
+<ul>
+  <li><strong>Goal:</strong> three scenario guides that answer the questions new users actually search for, each written so a reader learns how to split that kind of cost even if they never sign up, and each showing how PipSplit does it.</li>
+  <li><strong>Goal:</strong> the Help page becomes a list of links: Guides, then help topics, then Report an Issue.</li>
+  <li><strong>Goal:</strong> seven help topic pages built from the existing help sections, grouped by task (table in section 5).</li>
+  <li><strong>Goal:</strong> every new page is prerendered, indexable, has its own title, meta description and trailing-slash canonical, and is in the sitemap.</li>
+  <li><strong>Goal:</strong> the ? icon keeps starting each page's guided tour, and the tour's "Read full help" keeps opening the dialog with just that screen's section, on every screen. On list and summary screens the dialog also links to that section on its topic page.</li>
+  <li><strong>Goal:</strong> a user who can't verify their device lands on one page with both the troubleshooting text and the Report an Issue form.</li>
+  <li><strong>Goal:</strong> adding a fifth guide later is a content-only change: no new route, prerender entry, sitemap line or indexable entry by hand.</li>
+  <li><strong>Non-goal:</strong> rewriting the existing help-section text. It moves onto topic pages as it is.</li>
+  <li><strong>Non-goal:</strong> any footer change. The owner rejected footer links: the footer is already full on small screens, and "Contact Us" plus the nav help icon already reach the Help page.</li>
+  <li><strong>Non-goal:</strong> new screenshots or a markdown pipeline.</li>
+  <li><strong>Anti-goal:</strong> guides that read like ads or are stuffed with keywords. Google demotes them, and they would embarrass the owner in a Reddit reply.</li>
+  <li><strong>Anti-goal:</strong> thin or near-duplicate pages, such as a separate page for the 90-word History section.</li>
+  <li><strong>Anti-goal:</strong> any change to the guided tours: what the ? icon does, the tour steps, or "Read full help" (the owner: "We definitely don't want to lose that functionality").</li>
+  <li><strong>Anti-goal:</strong> breaking the in-app help dialogs or the Report an Issue form.</li>
+  <li><strong>Anti-goal:</strong> any help link that silently throws away a half-entered expense, receipt, rental or split.</li>
+  <li><strong>Anti-goal:</strong> a worked example whose numbers don't match what PipSplit itself would calculate.</li>
+</ul>
+
+<h2>4. Approaches</h2>
+<table>
+  <tr><th>Approach</th><th>Trade-off</th><th>Outcome</th></tr>
+  <tr>
+    <td>One article page component driven by a typed content list. Guides and help topics are both "articles"; one list produces the routes, prerender params, indexable set and sitemap entries.</td>
+    <td>Follows the pattern <code>HelpContentService</code> already uses; consistent layout; a new article is a content change. The layout is limited to the block types the renderer supports.</td>
+    <td><strong>Chosen</strong> (Claude's recommendation; the owner liked the plan that rests on it)</td>
+  </tr>
+  <tr>
+    <td>One hand-written component per page.</td>
+    <td>Most layout freedom, but every page needs its own route, prerender entry, sitemap line, indexable entry and spec. With 10 pages that is a lot of hand-kept lists.</td>
+    <td>Rejected</td>
+  </tr>
+  <tr>
+    <td>Markdown files converted at build time.</td>
+    <td>Nicest for writing prose, but adds a dependency and a build step to a project that has neither.</td>
+    <td>Rejected</td>
+  </tr>
+  <tr>
+    <td>Keep the panels and add only the guides.</td>
+    <td>Smallest change; Google already indexes text in collapsed panels. But it leaves no way to link one answer, and the owner preferred grouping help by task.</td>
+    <td>Rejected by the owner</td>
+  </tr>
+</table>
+
+<h2>5. The pages</h2>
+
+<h3>5.1 Help hub (<code>/help</code>)</h3>
+<pre>Help
+  Guides
+    How to split household bills with roommates or a partner   &gt;
+    How to split costs on a group trip                         &gt;
+    How to split a restaurant bill                             &gt;
+  Using PipSplit
+    Getting started: groups, members &amp; categories             &gt;
+    Adding expenses                                            &gt;
+    ...
+  Report an Issue
+    [form, unchanged]</pre>
+<ul>
+  <li>Each entry is a real <code>&lt;a href&gt;</code> (<code>routerLink</code>) with the article's title and a one-line summary <span class="call">[my call]</span>. Shared list styles go in <code>src/styles.scss</code>.</li>
+  <li>The page heading changes from "Help Topics" to "Help" <span class="call">[my call]</span>. The Report an Issue form, its test ids and its behaviour do not change.</li>
+  <li>The route's meta description is updated to mention the guides <span class="call">[my call]</span>.</li>
+</ul>
+
+<h3>5.2 Help topic pages (<code>/help/&lt;slug&gt;/</code>)</h3>
+<table>
+  <tr><th>Slug <span class="call">[my call]</span></th><th>Title</th><th>Built from sections, in order</th><th>~Words</th></tr>
+  <tr><td><code>getting-started</code></td><td>Getting started: groups, members &amp; categories</td><td>groups, members, categories</td><td>810</td></tr>
+  <tr><td><code>adding-expenses</code></td><td>Adding expenses</td><td>expenses, add-edit-expenses, scan-receipt</td><td>960</td></tr>
+  <tr><td><code>recurring-expenses</code></td><td>Recurring expenses</td><td>memorized-expenses, add-edit-memorized</td><td>400</td></tr>
+  <tr><td><code>vacation-rentals</code></td><td>Vacation rentals</td><td>vacation-rental</td><td>350</td></tr>
+  <tr><td><code>settling-up</code></td><td>Settling up</td><td>summary, history, history-detail</td><td>690</td></tr>
+  <tr><td><code>quick-split</code></td><td>Quick split, no account needed</td><td>split</td><td>430</td></tr>
+  <tr><td><code>troubleshooting</code></td><td>Troubleshooting</td><td>cant-verify-device</td><td>210</td></tr>
+</table>
+<p>Word counts are rough. The grouping is the owner's approved starting point; tweaks are expected after it is live. Each section renders as an <code>&lt;h2 id="&lt;section id&gt;"&gt;</code> plus its paragraphs, so <code>/help/settling-up/#history</code> scrolls to it. Each topic page gets a short intro sentence and a meta description written for it <span class="call">[my call]</span>. Every topic page links back to <code>/help</code>.</p>
+<p><strong>Troubleshooting page (owner's choice):</strong> the Report an Issue form is extracted into a shared component and shown on both <code>/help</code> and <code>/help/troubleshooting/</code>, directly below the troubleshooting text, so "the Report an Issue form below" stays true. <code>AppCheckErrorDialogComponent.goToHelp()</code> navigates to <code>/help/troubleshooting/</code> (update its comment). The form's behaviour and test ids do not change; if both copies need distinct test ids, the builder may scope them by container rather than renaming.</p>
+
+<h3>5.3 Scenario guides (<code>/guides/&lt;slug&gt;/</code>)</h3>
+<p>Claude drafts the copy and the owner reviews it before merge <span class="call">[my call]</span>. Each guide is about 700–1,000 words in plain, practical language. It is written for someone searching the question, not someone who already knows PipSplit: first the ways people usually split this kind of cost and their trade-offs, then a worked example with real numbers, then how PipSplit handles it, then a call to action. Slugs are worded like the searches they target <span class="call">[my call]</span>.</p>
+<table>
+  <tr><th>Slug</th><th>Covers</th><th>Worked example</th><th>Call to action</th></tr>
+  <tr>
+    <td><code>split-bills-with-roommates</code></td>
+    <td>Roommates and partners: equal splits, splitting by income (percentage), by room size (shares); recurring bills (memorized expenses); categories; settling up monthly.</td>
+    <td>A month of rent, utilities and groceries for a household, split by room size, plus a partner pair split by income.</td>
+    <td>Create a free account (<code>/auth/register</code>).</td>
+  </tr>
+  <tr>
+    <td><code>split-group-trip-costs</code></td>
+    <td>Who paid for what, splitting a rental by nights and rooms, receipts on the go, settling up at the end.</td>
+    <td>A rental where guests stay different numbers of nights, plus shared groceries and a car.</td>
+    <td>Create a free account.</td>
+  </tr>
+  <tr>
+    <td><code>split-restaurant-bill</code></td>
+    <td>Even split vs. paying for what you ordered, sharing tax and tip proportionally, shared appetizers.</td>
+    <td>A bill with uneven orders, a shared appetizer, tax and tip.</td>
+    <td>Try the calculator now, no account (<code>/split</code>).</td>
+  </tr>
+</table>
+<ul>
+  <li>Worked-example numbers are checked against the app's own allocation logic (<code>scripts/db/allocation.ts</code>, or the services the forms use) so the guide matches what PipSplit would produce.</li>
+  <li>Guides may use the existing feature-tour screenshots, desktop or mobile by screen width, with real <code>alt</code> text <span class="call">[my call]</span>. Images are lazy-loaded with explicit width and height so they don't shift the layout.</li>
+  <li>Each guide links to its related help topics (for example the trip guide links to <code>/help/vacation-rentals/</code>) <span class="call">[my call]</span>; internal links help both readers and ranking.</li>
+  <li>Guide URLs live under <code>/guides/</code>, not <code>/help/</code> <span class="call">[my call]</span>: they are for people who have not used PipSplit, and the path says so.</li>
+</ul>
+
+<h3>5.4 Help dialog link</h3>
+<p>Nothing about the tours changes. On every screen the ? icon starts the tour and "Read full help" on its last step opens the dialog with that screen's own section, exactly as today. The only change is inside the dialog.</p>
+<p><strong>Owner's choice:</strong> only list and summary screens show a link at the bottom of the dialog, such as "Open this topic on the Help page", to <code>/help/&lt;topic slug&gt;/#&lt;sectionId&gt;</code>. Following it closes the dialog and navigates in the same tab. Form screens never show it, because leaving them discards unsaved input and there is no unsaved-changes guard.</p>
+<table>
+  <tr><th>Shows the link</th><th>No link (form screens)</th></tr>
+  <tr>
+    <td>groups, members, categories, expenses, memorized, summary, history, history-detail</td>
+    <td>add-expense, edit-expense, scan-receipt, rental, add-memorized, edit-memorized, split</td>
+  </tr>
+</table>
+<p>The link is opt-in: callers on list screens pass a flag in <code>HelpDialogData</code> (for example <code>showTopicLink: true</code>), and it defaults to off, so a new form screen can't get it by accident <span class="call">[my call]</span>. The topic for a section is looked up from the article list, not hard-coded per screen.</p>
+
+<h2>6. Releases (owner's choice)</h2>
+<ol>
+  <li><strong>Release 1: help topics and hub.</strong> The article model, component, routes, prerender, indexable and sitemap plumbing; the seven topic pages; the hub with the "Using PipSplit" list and Report an Issue, and <em>no</em> Guides heading (it appears only when at least one guide exists); the shared issue form and troubleshooting change; the dialog link; anchor scrolling. The plumbing must already handle the <code>guides/:slug</code> route with an empty guide list, so release 2 is content only.</li>
+  <li><strong>Release 2: the three guides</strong>, after the owner has reviewed and approved the copy. Claude drafts it for review first (for example as an HTML preview or in the PR).</li>
+</ol>
+
+<h2>7. How it is built</h2>
+<ul>
+  <li><strong>Content model</strong> <span class="call">[my call]</span>: an article is <code>{ kind: 'guide' | 'topic', slug, title, summary, description, ogTitle?, blocks }</code>. Block types: heading, paragraph, list, example table (caption, columns, rows, optional total row), image (feature-tour pair + alt), call to action (label + route), related links, and <code>helpSection</code> (renders an existing section by id). Topic pages are mostly <code>helpSection</code> blocks, so the help text keeps a single source that both the dialogs and the pages read.</li>
+  <li><strong>Where content lives</strong> <span class="call">[my call]</span>: guide content in its own file(s) next to the article list (for example <code>src/app/features/help/articles/</code>), not inside <code>HelpContentService</code>. Text is rendered by Angular interpolation, never <code>innerHTML</code>.</li>
+  <li><strong>Routes</strong>: <code>help/:slug</code> and <code>guides/:slug</code> render the article component, lazy-loaded <span class="call">[my call]</span>. An unknown slug goes to <code>/help</code> <span class="call">[my call]</span>. Route title, description and ogTitle come from the article, through the existing <code>PageTitleStrategyService</code>.</li>
+  <li><strong>Prerender</strong>: <code>app.routes.server.ts</code> adds both routes with <code>RenderMode.Prerender</code> and <code>getPrerenderParams</code> reading the article list.</li>
+  <li><strong>Indexable and canonical</strong>: <code>INDEXABLE_ROUTES</code> includes every article path derived from the list, so <code>canonicalUrlFor</code> gives them a trailing slash.</li>
+  <li><strong>Sitemap</strong>: <code>generate-sitemap.js</code> must list every article URL with a trailing slash. Whether it reads a shared slug list or walks the prerendered pages in <code>dist/browser</code> is left to the builder, as long as no article needs a hand-added sitemap line.</li>
+  <li><strong>Anchor scrolling</strong>: enable <code>withInMemoryScrolling({ anchorScrolling: 'enabled', scrollPositionRestoration: 'enabled' })</code> (or the builder's equivalent) so <code>#section</code> links work. Check that it doesn't change scroll behaviour on existing pages.</li>
+  <li><strong>Structured data</strong>: left to the builder (for example <code>Article</code> JSON-LD on guides). Not required.</li>
+  <li><strong>Native app</strong>: the Android app loads pipsplit.com, so the pages appear there too. No special handling is needed.</li>
+</ul>
+
+<h2>8. Testing</h2>
+<ul>
+  <li>Unit: the article component (each block type renders, unknown slug redirects), the article list (every <code>helpSection</code> id exists, every section belongs to exactly one topic, slugs are unique), the help hub (lists every article, keeps the issue form, hides the Guides heading when there are no guides), the dialog link (correct topic and fragment when <code>showTopicLink</code> is set, absent by default), the App Check dialog's new destination, and <code>canonicalUrlFor</code> for article paths.</li>
+  <li>E2E (<code>@help</code>): open <code>/help</code>, follow a topic link (and in release 2 a guide link), check the page titles; a deep link to <code>/help/settling-up/#history</code> scrolls to the section; the troubleshooting page shows the Report an Issue form; a list screen's help dialog link lands on the right topic section, and a form screen's dialog has no link. The public routes need no seed dataset; the dialog tests sign in, so they follow the seed-data ownership rules (read-only use of a shared user is enough).</li>
+  <li>The existing Report an Issue e2e test keeps passing unchanged on <code>/help</code>, and so do the guided-tour tests: the unit <code>*.tour.spec.ts</code> files and <code>e2e/tours/tours.spec.ts</code>, which <code>@help</code> runs. The new dialog-link e2e test reaches the dialog the way users do: ? icon, walk the tour to its last step, "Read full help".</li>
+  <li>Build check: the production build prerenders every article, each with one canonical tag ending in <code>/</code>, and the generated sitemap lists them all.</li>
+  <li>Register new specs in <code>scripts/test-area/areas.mjs</code> under <code>help</code> (and <code>shell</code> where <code>page-title-strategy</code> is touched); <code>pnpm test:area --check</code> must pass; run <code>pnpm test:area help shell</code>.</li>
+</ul>
+
+<h2>9. Left to the builder</h2>
+<ul>
+  <li>Component and file names, the exact block types beyond the list above, and the page styling (shared styles first, in <code>src/styles.scss</code>).</li>
+  <li>How the sitemap gets the article list (section 7).</li>
+  <li>Whether to add structured data.</li>
+  <li>The final wording of topic intros and meta descriptions, within the anti-goals.</li>
+</ul>
+
+</body>
+</html>

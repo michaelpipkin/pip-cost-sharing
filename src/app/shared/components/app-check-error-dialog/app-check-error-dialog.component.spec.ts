@@ -53,12 +53,15 @@ describe('AppCheckErrorDialogComponent', () => {
     ).not.toContain('below');
   });
 
-  it('should close the dialog and navigate to Help when "Get Help" is clicked', () => {
+  it('should close the dialog and open the troubleshooting help topic when "Get Help" is clicked', () => {
     query('app-check-error-dialog-help-button')?.dispatchEvent(
       new Event('click')
     );
 
     expect(mockDialogRef.close).toHaveBeenCalled();
-    expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('/help');
+    // The topic explains this error and carries the Report an Issue form.
+    expect(mockRouter.navigateByUrl).toHaveBeenCalledWith(
+      '/help/troubleshooting'
+    );
   });
 });

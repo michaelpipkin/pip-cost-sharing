@@ -21,3 +21,16 @@
     }
   }
 </mat-dialog-content>
+@if (topicPath) {
+  <mat-dialog-actions align="end">
+    <a
+      mat-button
+      [routerLink]="topicPath"
+      [fragment]="data.sectionId"
+      mat-dialog-close
+      data-testid="help-dialog-topic-link"
+    >
+      Open this topic on the Help page
+    </a>
+  </mat-dialog-actions>
+}

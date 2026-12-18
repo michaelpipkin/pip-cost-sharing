@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { AboutComponent } from '@features/about/about.component';
 import { adminGuard, authGuard, groupGuard } from '@features/auth/guards.guard';
+import { ARTICLE_ROUTES } from '@features/help/articles/article.routes';
 import { HelpComponent } from '@features/help/help.component';
 import { HomeComponent } from '@features/home/home.component';
 
@@ -75,10 +76,11 @@ export const appRoutes: Routes = [
     component: HelpComponent,
     data: {
       description:
-        'Get answers to common questions about PipSplit. Learn how to create groups, add expenses, split costs, and track who owes what.',
+        'Answers to common questions about PipSplit: setting up groups, adding and splitting expenses, recurring bills, vacation rentals and settling up.',
       ogTitle: 'Help Center – PipSplit',
     },
   },
+  ...ARTICLE_ROUTES,
   {
     path: 'about',
     title: 'About Us',

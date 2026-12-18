@@ -261,7 +261,7 @@ export class MemorizedComponent {
     const dialogConfig: MatDialogConfig<HelpDialogData> = {
       disableClose: false,
       maxWidth: '80vw',
-      data: { sectionId: 'memorized-expenses' },
+      data: { sectionId: 'memorized-expenses', showTopicLink: true },
     };
     this.dialog.open(HelpDialogComponent, dialogConfig);
   }

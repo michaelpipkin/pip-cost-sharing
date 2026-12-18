@@ -4,12 +4,10 @@ import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { LoadingService } from '@components/loading/loading.service';
 import { AnalyticsService } from '@services/analytics.service';
 import { UserService } from '@services/user.service';
-import { UserStore } from '@store/user.store';
 import {
   createMockAnalyticsService,
   createMockLoadingService,
   createMockSnackBar,
-  createMockUserStore,
 } from '@testing/test-helpers';
 import { FirebaseError } from 'firebase/app';
 import * as authModule from 'firebase/auth';
@@ -22,11 +20,11 @@ describe('AccountActionComponent', () => {
   let component: AccountActionComponent;
   let mockUserService: {
     updateUserEmailAndLinkMembers: ReturnType<typeof vi.fn>;
+    confirmEmailVerified: ReturnType<typeof vi.fn>;
     logout: ReturnType<typeof vi.fn>;
     expectSignOut: ReturnType<typeof vi.fn>;
   };
   let mockSnackBar: ReturnType<typeof createMockSnackBar>;
-  let mockUserStore: ReturnType<typeof createMockUserStore>;
   let mockAnalytics: ReturnType<typeof createMockAnalyticsService>;
   let mockLoading: ReturnType<typeof createMockLoadingService>;
 
@@ -62,11 +60,11 @@ describe('AccountActionComponent', () => {
     configure: (userService: typeof mockUserService) => void = () => {}
   ) {
     mockSnackBar = createMockSnackBar();
-    mockUserStore = createMockUserStore();
     mockAnalytics = createMockAnalyticsService();
     mockLoading = createMockLoadingService();
     mockUserService = {
       updateUserEmailAndLinkMembers: vi.fn().mockResolvedValue(undefined),
+      confirmEmailVerified: vi.fn().mockResolvedValue(undefined),
       logout: vi.fn().mockResolvedValue(undefined),
       expectSignOut: vi.fn(),
     };
@@ -85,7 +83,6 @@ describe('AccountActionComponent', () => {
         { provide: MatSnackBar, useValue: mockSnackBar },
         { provide: LoadingService, useValue: mockLoading },
         { provide: UserService, useValue: mockUserService },
-        { provide: UserStore, useValue: mockUserStore },
         { provide: AnalyticsService, useValue: mockAnalytics },
       ],
     }).compileComponents();
@@ -157,6 +154,15 @@ describe('AccountActionComponent', () => {
       );
     });
 
+    // UserService then starts group loading if this session skipped it
+    // while unverified (see its confirmEmailVerified spec).
+    it('should confirm the email with UserService once the profile is written', () => {
+      expect(mockUserService.confirmEmailVerified).toHaveBeenCalled();
+      expect(
+        mockUserService.updateUserEmailAndLinkMembers.mock.invocationCallOrder[0]
+      ).toBeLessThan(mockUserService.confirmEmailVerified.mock.invocationCallOrder[0]!);
+    });
+
     it('should return correct title', () => {
       expect(component.getTitle()).toBe('Email Verification');
     });
@@ -179,7 +185,7 @@ describe('AccountActionComponent', () => {
 
       expect(auth.currentUser.reload).toHaveBeenCalled();
       expect(mockUserService.updateUserEmailAndLinkMembers).not.toHaveBeenCalled();
-      expect(mockUserStore.setIsEmailConfirmed).not.toHaveBeenCalled();
+      expect(mockUserService.confirmEmailVerified).not.toHaveBeenCalled();
       expect(mockAnalytics.logError).not.toHaveBeenCalled();
       expect(component.success()).toBe(true);
     });
@@ -222,8 +228,10 @@ describe('AccountActionComponent', () => {
       expect(mockUserService.updateUserEmailAndLinkMembers).toHaveBeenCalledWith(
         'new@example.com'
       );
-      expect(mockUserStore.setIsEmailConfirmed).toHaveBeenCalledWith(true);
+      expect(mockUserService.confirmEmailVerified).toHaveBeenCalled();
       expect(component.success()).toBe(true);
+      // The action runs after the first render; let its result render.
+      await fixture.whenStable();
       expect(text('account-action-title')).toBe('Email Change');
       expect(text('account-action-success-message')).toBe(
         'Your new email address is confirmed!'
@@ -596,7 +604,7 @@ describe('AccountActionComponent', () => {
         );
         // The address is unchanged, so the session is not ended.
         expect(mockUserService.logout).not.toHaveBeenCalled();
-        expect(mockUserStore.setIsEmailConfirmed).not.toHaveBeenCalled();
+        expect(mockUserService.confirmEmailVerified).not.toHaveBeenCalled();
         expect(mockAnalytics.logEvent).toHaveBeenCalledWith('email_verified', {
           component: 'Account Action Component',
         });

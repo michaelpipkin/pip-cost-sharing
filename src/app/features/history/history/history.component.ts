@@ -220,7 +220,7 @@ export class HistoryComponent {
     const dialogConfig: MatDialogConfig<HelpDialogData> = {
       disableClose: false,
       maxWidth: '80vw',
-      data: { sectionId: 'history' },
+      data: { sectionId: 'history', showTopicLink: true },
     };
     this.dialog.open(HelpDialogComponent, dialogConfig);
   }

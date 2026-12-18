@@ -212,6 +212,8 @@ export const AREAS = {
       `${SERVICES}/app-update-prompt.service.spec.ts`,
       `${SERVICES}/deep-link.service.spec.ts`,
       `${SERVICES}/page-title-strategy.service.spec.ts`,
+      // The title strategy and the app routes read the help article list.
+      `${FEATURES}/help/articles`,
       `${SERVICES}/pwa-detection.service.spec.ts`,
       `${SERVICES}/theme.service.spec.ts`,
       `${COMPONENTS}/account-menu`,
