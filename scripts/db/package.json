@@ -10,7 +10,7 @@
     "prune-expenses": "node --experimental-strip-types prune-expenses.ts"
   },
   "dependencies": {
-    "firebase-admin": "^14.6.0"
+    "firebase-admin": "^14.7.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
