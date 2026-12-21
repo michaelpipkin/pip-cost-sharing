@@ -1,5 +1,5 @@
-updateConfig:
-  ignoreDependencies:
+update:
+  ignoreDeps:
     - typescript
 overrides:
   body-parser: '>=2.4.0 <3'
