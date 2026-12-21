@@ -1,8 +1,8 @@
 packages:
   - .
   - scripts/db
-updateConfig:
-  ignoreDependencies:
+update:
+  ignoreDeps:
     - typescript
 overrides:
   '@babel/core': '>=7.29.6 <8'
