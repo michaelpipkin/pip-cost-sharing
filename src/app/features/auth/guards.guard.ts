@@ -1,5 +1,10 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import {
+  ActivatedRouteSnapshot,
+  CanActivateFn,
+  Router,
+  RouterStateSnapshot,
+} from '@angular/router';
 import { ROUTE_PATHS } from '@constants/routes.constants';
 import { environment } from '@env/environment';
 import { GroupStore } from '@store/group.store';
@@ -24,8 +29,9 @@ export function waitForAuthInit(auth: Auth): Promise<User | null> {
       clearTimeout(timeoutId);
       resolve(auth.currentUser);
     };
-    // Firebase Auth's persistence layer (IndexedDB) can occasionally stall
-    // during init - e.g. the browser tears down its IndexedDB connection
+    // Firebase Auth's persistence layer can occasionally stall during init -
+    // seen while the session was kept in IndexedDB (until December 2026, see
+    // app.config.ts), when the browser tore down its IndexedDB connection
     // mid-load - leaving auth state undetermined forever. Without this bound,
     // authStateReady() never resolves, so every guard awaiting this promise
     // hangs navigation indefinitely with the loading overlay stuck on.
@@ -161,3 +167,26 @@ export const adminGuard: CanActivateFn = async () => {
     ? true
     : router.createUrlTree([ROUTE_PATHS.HOME]);
 };
+
+// The guards that keep a signed-out visitor off a page.
+const SIGNED_IN_GUARDS: unknown[] = [authGuard, basicAuthGuard];
+
+/**
+ * Whether the page `state` shows is for signed-in users only: a route on its
+ * path (the page's own or a parent's, such as /expenses) has authGuard or
+ * basicAuthGuard. A tab whose user signs out elsewhere leaves only such pages.
+ */
+export function requiresSignIn(state: RouterStateSnapshot): boolean {
+  for (
+    let route: ActivatedRouteSnapshot | null = state.root;
+    route;
+    route = route.firstChild
+  ) {
+    if (
+      route.routeConfig?.canActivate?.some((g) => SIGNED_IN_GUARDS.includes(g))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}

@@ -24,6 +24,11 @@ import { SplitStore } from '@store/split.store';
 import { AnalyticsService } from '@services/analytics.service';
 import { MemberLinkService } from '@services/member-link.service';
 import { GroupService } from './group.service';
+import { authGuard } from '@features/auth/guards.guard';
+import { ROUTE_PATHS } from '@constants/routes.constants';
+
+// The localStorage key logout() writes for the app's other open tabs.
+const SIGN_OUT_MARKER = 'signedOutAt';
 
 const mockFs = {};
 const mockFunctions = {};
@@ -142,8 +147,10 @@ describe('UserService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // All unit specs share one jsdom localStorage: a marker left by logout()
+    // would make a later session loss look like a sign-out in another tab.
+    localStorage.removeItem(SIGN_OUT_MARKER);
     vi.spyOn(firestoreModule, 'doc').mockReturnValue(mockDocRef as any);
-    vi.spyOn(authModule, 'setPersistence').mockResolvedValue(undefined);
     vi.spyOn(firestoreModule, 'getDoc').mockResolvedValue({
       exists: () => false,
     } as any);
@@ -171,6 +178,8 @@ describe('UserService', () => {
     // A test that fails while it has fake timers on must not leave them for the
     // next spec (all unit specs share one jsdom context).
     vi.useRealTimers();
+    localStorage.removeItem(SIGN_OUT_MARKER);
+    delete (mockRouter as any).routerState;
   });
 
   describe('getUserDetails', () => {
@@ -898,21 +907,109 @@ describe('UserService', () => {
     });
   });
 
-  describe('initializeAuth persistence failure', () => {
-    it('still registers the auth state listener when setPersistence rejects', async () => {
-      vi.spyOn(authModule, 'setPersistence').mockRejectedValueOnce(
-        new Error('Database is closing/hidden')
-      );
+  describe('initializeAuth', () => {
+    // The persistence is fixed when Auth is created (app.config.ts). Setting
+    // it again on each page load moved the session between stores, and every
+    // other open tab was signed out and back in (e2e: auth-authenticated
+    // "should stay signed in when the app opens in another tab").
+    it('listens for auth state without changing the persistence', async () => {
+      const setPersistence = vi.spyOn(authModule, 'setPersistence');
 
       await (service as any).initializeAuth();
 
-      expect(mockAuth.onAuthStateChanged).toHaveBeenCalled();
-      expect(mockAnalytics.logError).toHaveBeenCalledWith(
-        'User Service',
-        'initializeAuth',
-        'Failed to set auth persistence',
-        'Database is closing/hidden'
+      expect(mockAuth.onAuthStateChanged).toHaveBeenCalledTimes(1);
+      expect(setPersistence).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('sign-out in another tab', () => {
+    // logout() leaves a timestamp; another tab whose session ends soon after
+    // says the user signed out instead of "Your session has expired" (e2e:
+    // auth-authenticated "should tell the other tabs when the user signs
+    // out").
+    const SIGNED_OUT_ELSEWHERE = 'You signed out in another tab.';
+    const EXPIRED = 'Your session has expired. Please sign in again.';
+    const signedInPage = {
+      root: {
+        routeConfig: null,
+        firstChild: {
+          routeConfig: { canActivate: [authGuard] },
+          firstChild: null,
+        },
+      },
+    };
+    const publicPage = {
+      root: {
+        routeConfig: null,
+        firstChild: { routeConfig: {}, firstChild: null },
+      },
+    };
+
+    function snackbarMessages(): string[] {
+      return mockSnackBar.openFromComponent.mock.calls.map(
+        (call: any[]) => call[1].data.message
       );
+    }
+
+    async function loseSessionOn(page: unknown): Promise<void> {
+      (mockRouter as any).routerState = { snapshot: page };
+      userSignal.set({ id: 'user-123' });
+      const callback = await getAuthStateCallback(service);
+      await callback(null);
+    }
+
+    it('logout() leaves the marker before it signs out', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+      let markerAtSignOut: string | null = null;
+      mockAuth.signOut.mockImplementationOnce(async () => {
+        markerAtSignOut = localStorage.getItem(SIGN_OUT_MARKER);
+      });
+
+      await service.logout();
+
+      expect(markerAtSignOut).toBe('1700000000000');
+    });
+
+    it('signs this tab out quietly, says so, and stays on a public page', async () => {
+      localStorage.setItem(SIGN_OUT_MARKER, String(Date.now()));
+
+      await loseSessionOn(publicPage);
+
+      expect(mockGroupService.logout).toHaveBeenCalled();
+      expect(mockUserStore.clearUser).toHaveBeenCalled();
+      expect(snackbarMessages()).toEqual([SIGNED_OUT_ELSEWHERE]);
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+    });
+
+    it('goes Home from a page that needs sign-in', async () => {
+      localStorage.setItem(SIGN_OUT_MARKER, String(Date.now()));
+
+      await loseSessionOn(signedInPage);
+
+      expect(snackbarMessages()).toEqual([SIGNED_OUT_ELSEWHERE]);
+      expect(mockRouter.navigate).toHaveBeenCalledWith([ROUTE_PATHS.HOME]);
+    });
+
+    it('still reports an expired session when the marker is over 30 seconds old', async () => {
+      localStorage.setItem(SIGN_OUT_MARKER, String(Date.now() - 30_001));
+
+      await loseSessionOn(signedInPage);
+
+      expect(snackbarMessages()).toEqual([EXPIRED]);
+      expect(mockRouter.navigate).toHaveBeenCalledWith([
+        ROUTE_PATHS.AUTH_LOGIN,
+      ]);
+    });
+
+    it('stays quiet while account-action expects the sign-out, marker or not', async () => {
+      localStorage.setItem(SIGN_OUT_MARKER, String(Date.now()));
+      service.expectSignOut(true);
+
+      await loseSessionOn(publicPage);
+
+      expect(mockUserStore.clearUser).toHaveBeenCalled();
+      expect(mockSnackBar.openFromComponent).not.toHaveBeenCalled();
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
     });
   });
 
@@ -1858,23 +1955,6 @@ describe('UserService', () => {
           }
         );
       });
-
-      it.each(failure('denied'))(
-        'logs a failed persistence setup for %s and still listens',
-        async (_label, thrown, message) => {
-          vi.spyOn(authModule, 'setPersistence').mockRejectedValueOnce(thrown);
-
-          await (service as any).initializeAuth();
-
-          expect(mockAnalytics.logError).toHaveBeenCalledWith(
-            'User Service',
-            'initializeAuth',
-            'Failed to set auth persistence',
-            message
-          );
-          expect(mockAuth.onAuthStateChanged).toHaveBeenCalled();
-        }
-      );
     });
 
     describe('reporting a lost session once', () => {

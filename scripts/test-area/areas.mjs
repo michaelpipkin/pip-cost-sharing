@@ -129,7 +129,12 @@ const APP_CHECK_ERRORS = [
   `${COMPONENTS}/app-check-error-dialog`,
   `${UTILITIES}/app-check-error.util.spec.ts`,
 ];
-const USER_SERVICE = [`${SERVICES}/user.service.spec.ts`];
+// The user service, plus the auth guards it reads to tell whether a page needs
+// a signed-in user (requiresSignIn, after a sign-out in another tab).
+const USER_SERVICE = [
+  `${SERVICES}/user.service.spec.ts`,
+  `${FEATURES}/auth/guards.guard.spec.ts`,
+];
 // The per-caller daily allowance every group-mail callable charges
 // (functions/src/mail-allowance.ts): the group-email callables below and
 // sendGroupInvite (groups, members).
@@ -206,7 +211,6 @@ export const AREAS = {
       'app/app-check.spec.ts',
       'app/firebase-options.spec.ts',
       `${FEATURES}/about`,
-      `${FEATURES}/auth/guards.guard.spec.ts`,
       `${SERVICES}/admob.service.spec.ts`,
       `${SERVICES}/adsense.service.spec.ts`,
       `${SERVICES}/app-update-prompt.service.spec.ts`,
@@ -256,7 +260,6 @@ export const AREAS = {
       ...RETURN_URL,
       `${FEATURES}/auth/delete-account`,
       `${FEATURES}/auth/forgot-password`,
-      `${FEATURES}/auth/guards.guard.spec.ts`,
       `${FEATURES}/auth/login`,
       `${FEATURES}/auth/register`,
       `${FEATURES}/auth/reset-password`,
