@@ -12,12 +12,19 @@ import { upsertVerifiedEmail } from './verified-emails';
 // creation logic is now only a fallback for the rare case this trigger
 // doesn't complete in time.
 //
-// v1, not v2: Auth onCreate/onDelete triggers aren't available in
-// firebase-functions v2 yet. Mixing v1 and v2 exports from one codebase is
+// v1, not v2: the v2 equivalent (onUserCreated in
+// firebase-functions/v2/identity) is still in Preview as of 2026-12-23, and
+// this runs on every sign-up. Mixing v1 and v2 exports from one codebase is
 // fully supported by the Firebase CLI - but v1 triggers deploy as GCF Gen1,
-// which tops out at the Node runtime declared in functions/package.json's
-// engines.node (currently pinned to 22 for exactly this reason - Gen1
-// rejects 24). If this trigger is ever removed, that pin can go too.
+// which doesn't support any Node runtime newer than 22. This is the only
+// Gen1 function, and the reason engines.node in functions/package.json is
+// pinned to 22: don't raise it until this trigger is on v2 (or removed).
+//
+// Google deprecates Node 22 on 2027-04-30 and decommissions it on
+// 2027-10-31 (https://docs.cloud.google.com/functions/docs/runtime-support),
+// so move this to v2 before then. A Gen1 function can't be upgraded to Gen2
+// in place: deploy the v2 trigger under a new name, then delete this one.
+// Both can run for the same sign-up in between (see the transaction below).
 //
 // Gen1 also runs as a different service account from the v2 functions: the
 // App Engine default account (pip-cost-sharing@appspot.gserviceaccount.com),
@@ -29,8 +36,8 @@ import { upsertVerifiedEmail } from './verified-emails';
 //
 // The profile email is written only when the Auth address is verified
 // (Google sign-ups are; email/password registrations are not yet; see
-// profileEmail in common.ts). Verifying writes it later (account-action ->
-// UserService.updateUserEmailAndLinkMembers).
+// profileEmail in email-identity.ts). Verifying writes it later
+// (account-action -> UserService.updateUserEmailAndLinkMembers).
 export const createUserProfileOnSignUp = functionsV1.auth
   .user()
   .onCreate(async (user) => {
