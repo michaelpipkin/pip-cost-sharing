@@ -27,7 +27,13 @@ import { provideTranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { PageTitleStrategyService } from '@services/page-title-strategy.service';
 import { initializeApp } from 'firebase/app';
-import { connectAuthEmulator, getAuth } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  connectAuthEmulator,
+  getAuth,
+  initializeAuth,
+} from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
 import { connectStorageEmulator, getStorage } from 'firebase/storage';
@@ -56,8 +62,21 @@ if (isBrowser && !useEmulators) {
   initAppCheck(app);
 }
 
-// Initialize Firebase services
-const auth = getAuth(app);
+// Initialize Firebase services.
+// The session is kept in localStorage, and only there. getAuth() lists
+// IndexedDB first, so every page load moved the session out of localStorage
+// into IndexedDB, and a later setPersistence() moved it back: every other open
+// tab saw it disappear in between, was signed out ("Your session has
+// expired") and straight back in. With one store there is nothing to move.
+// The popup resolver is what getAuth() would add, for Google sign-in by
+// popup. The server build (prerender) has no browser storage or popups, and
+// its resolver is only an error placeholder, so it keeps getAuth().
+const auth = isBrowser
+  ? initializeAuth(app, {
+      persistence: browserLocalPersistence,
+      popupRedirectResolver: browserPopupRedirectResolver,
+    })
+  : getAuth(app);
 const firestore = getFirestore(app);
 const storage = getStorage(app);
 const functions = getFunctions(app);

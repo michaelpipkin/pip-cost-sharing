@@ -143,7 +143,6 @@ describe('UserService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(firestoreModule, 'doc').mockReturnValue(mockDocRef as any);
-    vi.spyOn(authModule, 'setPersistence').mockResolvedValue(undefined);
     vi.spyOn(firestoreModule, 'getDoc').mockResolvedValue({
       exists: () => false,
     } as any);
@@ -898,21 +897,18 @@ describe('UserService', () => {
     });
   });
 
-  describe('initializeAuth persistence failure', () => {
-    it('still registers the auth state listener when setPersistence rejects', async () => {
-      vi.spyOn(authModule, 'setPersistence').mockRejectedValueOnce(
-        new Error('Database is closing/hidden')
-      );
+  describe('initializeAuth', () => {
+    // The persistence is fixed when Auth is created (app.config.ts). Setting
+    // it again on each page load moved the session between stores, and every
+    // other open tab was signed out and back in (e2e: auth-authenticated
+    // "should stay signed in when the app opens in another tab").
+    it('listens for auth state without changing the persistence', async () => {
+      const setPersistence = vi.spyOn(authModule, 'setPersistence');
 
       await (service as any).initializeAuth();
 
-      expect(mockAuth.onAuthStateChanged).toHaveBeenCalled();
-      expect(mockAnalytics.logError).toHaveBeenCalledWith(
-        'User Service',
-        'initializeAuth',
-        'Failed to set auth persistence',
-        'Database is closing/hidden'
-      );
+      expect(mockAuth.onAuthStateChanged).toHaveBeenCalledTimes(1);
+      expect(setPersistence).not.toHaveBeenCalled();
     });
   });
 
@@ -1858,23 +1854,6 @@ describe('UserService', () => {
           }
         );
       });
-
-      it.each(failure('denied'))(
-        'logs a failed persistence setup for %s and still listens',
-        async (_label, thrown, message) => {
-          vi.spyOn(authModule, 'setPersistence').mockRejectedValueOnce(thrown);
-
-          await (service as any).initializeAuth();
-
-          expect(mockAnalytics.logError).toHaveBeenCalledWith(
-            'User Service',
-            'initializeAuth',
-            'Failed to set auth persistence',
-            message
-          );
-          expect(mockAuth.onAuthStateChanged).toHaveBeenCalled();
-        }
-      );
     });
 
     describe('reporting a lost session once', () => {

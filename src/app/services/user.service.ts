@@ -22,12 +22,7 @@ import { isGroupMailLimitRefusal } from '@utils/callable-error.util';
 import { toIsoFormat } from '@utils/date-utils';
 import { isSingleEmailAddress } from '@utils/email-validation';
 import { FirebaseError } from 'firebase/app';
-import {
-  browserLocalPersistence,
-  User as FirebaseUser,
-  getAuth,
-  setPersistence,
-} from 'firebase/auth';
+import { User as FirebaseUser, getAuth } from 'firebase/auth';
 import {
   doc,
   DocumentReference,
@@ -154,9 +149,7 @@ export class UserService implements IUserService {
   #expectingSignOut = false;
 
   constructor() {
-    afterNextRender(async () => {
-      await this.initializeAuth();
-    });
+    afterNextRender(() => this.initializeAuth());
   }
 
   // See #expectingSignOut. Cleared when the sign-out arrives, or by the
@@ -402,23 +395,11 @@ export class UserService implements IUserService {
     this.userStore.setGroupEmailPrompt({ uid, oldEmail, newEmail });
   }
 
-  private async initializeAuth(): Promise<void> {
-    try {
-      await setPersistence(this.auth, browserLocalPersistence);
-    } catch (error) {
-      // Non-fatal: auth still works without persistence set, just falls
-      // back to Firebase's default (in-memory) persistence for this
-      // session. The auth state listener below must still be registered
-      // regardless, or a persistence failure would silently prevent the
-      // app from ever picking up login state.
-      this.analytics.logError(
-        'User Service',
-        'initializeAuth',
-        'Failed to set auth persistence',
-        error instanceof Error ? error.message : 'Unknown error'
-      );
-    }
-
+  // The persistence is fixed when Auth is created (app.config.ts) and never
+  // changed here: a setPersistence() call on each page load moved the
+  // session between stores, which signed every other open tab out and back
+  // in.
+  private initializeAuth(): void {
     this.auth.onAuthStateChanged(async (firebaseUser: FirebaseUser | null) => {
       if (firebaseUser) {
         await this.initializeUserSession(firebaseUser);
