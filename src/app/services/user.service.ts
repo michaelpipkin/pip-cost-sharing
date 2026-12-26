@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { CustomSnackbarComponent } from '@components/custom-snackbar/custom-snackbar.component';
 import { LoadingService } from '@components/loading/loading.service';
 import { ROUTE_PATHS } from '@constants/routes.constants';
+import { requiresSignIn } from '@features/auth/guards.guard';
 import { Member } from '@models/member';
 import { PaymentMethods } from '@models/payment-methods';
 import { User } from '@models/user';
@@ -61,6 +62,16 @@ const REVOKED_SESSION_CODES = new Set([
   'auth/user-disabled',
   'auth/invalid-user-token',
 ]);
+
+// logout() writes the time to this localStorage key just before signing out.
+// Signing out ends the session in every open tab of the app; a tab whose
+// session ends within SIGN_OUT_MARKER_MAX_AGE_MS of that time was signed out
+// in another tab, so it says so instead of "Your session has expired". The
+// marker goes into the same storage Firebase signs out through, before it, so
+// it is there when the other tabs hear of the sign-out; the age limit stops
+// an old marker from hiding a real session loss later.
+const SIGN_OUT_MARKER_KEY = 'signedOutAt';
+const SIGN_OUT_MARKER_MAX_AGE_MS = 30_000;
 
 function isRevokedSessionError(error: unknown): boolean {
   return error instanceof FirebaseError && REVOKED_SESSION_CODES.has(error.code);
@@ -174,6 +185,39 @@ export class UserService implements IUserService {
       data: { message: 'Your session has expired. Please sign in again.' },
     });
     this.router.navigate([ROUTE_PATHS.AUTH_LOGIN]);
+  }
+
+  #markSignOut(): void {
+    try {
+      localStorage.setItem(SIGN_OUT_MARKER_KEY, String(Date.now()));
+    } catch {
+      // No storage: the other tabs report an expired session, as before.
+    }
+  }
+
+  #signedOutInAnotherTab(): boolean {
+    try {
+      const markedAt = Number(localStorage.getItem(SIGN_OUT_MARKER_KEY));
+      const age = Date.now() - markedAt;
+      return markedAt > 0 && age >= 0 && age < SIGN_OUT_MARKER_MAX_AGE_MS;
+    } catch {
+      return false;
+    }
+  }
+
+  // The user signed out in another tab (see SIGN_OUT_MARKER_KEY). Like that
+  // tab, this one ends up signed out and leaves the signed-in pages for Home
+  // (not login: nobody asked to sign in); a public page, such as a guide,
+  // stays open.
+  #handleSignOutInAnotherTab(): void {
+    this.groupService.logout();
+    this.userStore.clearUser();
+    this.snackbar.openFromComponent(CustomSnackbarComponent, {
+      data: { message: 'You signed out in another tab.' },
+    });
+    if (requiresSignIn(this.router.routerState.snapshot)) {
+      this.router.navigate([ROUTE_PATHS.HOME]);
+    }
   }
 
   // 'unavailable' and 'deadline-exceeded' are Firestore's own codes for a
@@ -404,11 +448,16 @@ export class UserService implements IUserService {
       if (firebaseUser) {
         await this.initializeUserSession(firebaseUser);
       } else {
-        // Firebase transitioned to a logged-out state. Distinguish an
-        // intentional logout() call from an involuntary session loss
-        // (revoked token, evicted persistence, sign-out in another tab).
+        // Firebase transitioned to a logged-out state. Distinguish a
+        // logout() in this tab, one in another tab, and an involuntary
+        // session loss (revoked token, evicted persistence). A sign-out the
+        // account-action page expects stays quiet (handleSessionExpired).
         if (!this.#intentionalLogout && this.userStore.isLoggedIn()) {
-          this.handleSessionExpired();
+          if (!this.#expectingSignOut && this.#signedOutInAnotherTab()) {
+            this.#handleSignOutInAnotherTab();
+          } else {
+            this.handleSessionExpired();
+          }
         }
         this.#intentionalLogout = false;
         this.#expectingSignOut = false;
@@ -757,6 +806,7 @@ export class UserService implements IUserService {
   async logout(redirect: boolean = true): Promise<void> {
     this.#intentionalLogout = true;
     this.groupService.logout();
+    this.#markSignOut();
     await this.auth.signOut();
     this.userStore.clearUser();
     if (redirect) {

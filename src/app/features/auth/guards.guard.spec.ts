@@ -1,5 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { CanActivateFn, provideRouter, Router } from '@angular/router';
+import {
+  CanActivateFn,
+  provideRouter,
+  Router,
+  RouterStateSnapshot,
+} from '@angular/router';
 import { ROUTE_PATHS } from '@constants/routes.constants';
 import * as authModule from 'firebase/auth';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +17,41 @@ import {
   groupGuard,
   loggedInGuard,
   noCrawlerGuard,
+  requiresSignIn,
 } from './guards.guard';
+
+describe('requiresSignIn', () => {
+  // A router state whose path runs through routes with these guards, root
+  // route first (undefined: a route with no canActivate at all).
+  function stateThrough(
+    ...guards: (CanActivateFn[] | undefined)[]
+  ): RouterStateSnapshot {
+    let child: unknown = null;
+    for (const canActivate of [...guards].reverse()) {
+      child = { routeConfig: { canActivate }, firstChild: child };
+    }
+    return { root: { routeConfig: null, firstChild: child } } as any;
+  }
+
+  it('is true for a page behind authGuard, also when a parent route has it', () => {
+    expect(requiresSignIn(stateThrough([authGuard, groupGuard]))).toBe(true);
+    expect(requiresSignIn(stateThrough([authGuard], undefined))).toBe(true);
+  });
+
+  it('is true for a page behind basicAuthGuard (Account)', () => {
+    expect(requiresSignIn(stateThrough(undefined, [basicAuthGuard]))).toBe(
+      true
+    );
+  });
+
+  it('is false for public and signed-out-only pages', () => {
+    expect(requiresSignIn(stateThrough(undefined))).toBe(false);
+    expect(requiresSignIn(stateThrough(undefined, [loggedInGuard]))).toBe(
+      false
+    );
+    expect(requiresSignIn(stateThrough([noCrawlerGuard]))).toBe(false);
+  });
+});
 
 describe('loggedInGuard', () => {
   // M5: the guard redirects with a UrlTree, not router.navigate().
